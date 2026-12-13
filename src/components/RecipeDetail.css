@@ -2171,6 +2171,14 @@
     overflow-wrap: anywhere;
 }
 
+.instruction-check summary {
+    cursor: pointer;
+}
+
+.instruction-check ul {
+    padding-inline-start: 1.4em;
+}
+
 .instruction-check--warning {
     border-color: #d97706;
     background: #fffbeb;
