@@ -1,4 +1,4 @@
-import { ExtraCostSummary } from './ExtraCosts';
+import { CostBreakdown, ExtraCostSummary } from './ExtraCosts';
 import { calculateCosts, normalizeExtraCosts } from '../utils/extraCosts';
 import React from 'react';
 import { Button } from './Button';
@@ -2168,6 +2168,7 @@ export const RecipeDetail = ({
                     {(unitCost !== null || usageCost !== null) && (
                         <div style={{
                             marginLeft: 'auto',
+                            minWidth: 0,
                             padding: '10px 14px',
                             background: usageCostRate !== null
                                 ? (usageCostRate > 40 ? '#ffebee' : '#e8f5e9')
@@ -2186,14 +2187,17 @@ export const RecipeDetail = ({
                                     <div style={{ fontSize: '1.55rem', fontWeight: 800, lineHeight: 1.1, color: usageCostRate > 40 ? '#c62828' : '#1b5e20' }}>
                                         {usageCostRate.toFixed(1)}%
                                     </div>
-                                    {usageCost !== null && (
+                                    {!extraCosts.length && usageCost !== null && (
                                         <div style={{ fontSize: '0.88rem', color: '#475569', marginTop: '6px' }}>
                                             {calcUsageGrams || '入力'}g 使用時の原価(税込): <strong>¥{usageCost.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>
                                         </div>
                                     )}
                                 </div>
                             )}
-                            {unitCost !== null && (
+                            {extraCosts.length > 0 && (
+                                <CostBreakdown costs={costs} usageGrams={calcUsageGrams} />
+                            )}
+                            {!extraCosts.length && unitCost !== null && (
                                 <div style={{ fontSize: '0.9rem', color: '#666', marginBottom: costRate !== null ? '6px' : '0' }}>
                                     1個あたり原価(税込): <strong>¥{unitCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong>
                                 </div>
@@ -2216,7 +2220,7 @@ export const RecipeDetail = ({
                                     </div>
                                 </>
                             )}
-                            {usageCost !== null && usageCostRate === null && (
+                            {!extraCosts.length && usageCost !== null && usageCostRate === null && (
                                 <div style={{ fontSize: '0.9rem', color: '#666', marginTop: '6px' }}>
                                     {calcUsageGrams || '入力'}g 使用時の原価(税込): <strong>¥{usageCost.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>
                                 </div>

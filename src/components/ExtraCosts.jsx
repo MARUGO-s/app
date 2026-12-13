@@ -72,3 +72,26 @@ export function ExtraCostSummary({ rows, costs, onEdit, excluded = [], onToggle 
         </details>
     );
 }
+
+export function CostBreakdown({ costs: { perUnit, perUsage }, usageGrams }) {
+    return (
+        <table className="cost-breakdown" aria-label="原価の内訳（税込）">
+            <thead>
+                <tr>
+                    <th scope="col">税込</th>
+                    {perUnit && <th scope="col">1個あたり</th>}
+                    {perUsage && <th scope="col">{usageGrams}g使用時</th>}
+                </tr>
+            </thead>
+            <tbody>
+                {[['materials', '材料原価'], ['extras', '追加費用'], ['total', '合計原価']].map(([field, label]) => (
+                    <tr key={field}>
+                        <th scope="row">{label}</th>
+                        {perUnit && <td>{yen(perUnit[field])}</td>}
+                        {perUsage && <td>¥{perUsage[field].toLocaleString('ja-JP', { maximumFractionDigits: 1 })}</td>}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
+}

@@ -37,3 +37,13 @@ test('missing weights, deselection and legacy recipes', () => {
     assert.deepEqual(normalizeExtraCosts([null, {}, { name: '箱', amount: -1, basis: 'unit' },
         { name: ' 袋 ', amount: '12.5', basis: 'unit' }]), [{ name: '袋', amount: 12.5, basis: 'unit' }]);
 });
+
+test('simulator separates packaging and shared costs from both material amounts', () => {
+    const fees = [18.1, 12.8, 7].map(amount => ({ amount, basis: 'unit' }));
+    const result = calculateCosts({ materials: 6118, weight: 5688, servings: 1, usage: 45, rows: fees });
+    const rounded = part => [part.materials, part.extras, part.total].map(n => n.toFixed(1));
+    assert.deepEqual(rounded(result.perUnit), ['6118.0', '37.9', '6155.9']);
+    assert.deepEqual(rounded(result.perUsage), ['48.4', '37.9', '86.3']);
+    assert.deepEqual(rounded(calculateCosts(input).perUsage), ['40.5', '19.5', '60.0']);
+    assert.deepEqual(rounded(calculateCosts({ ...input, rows: [] }).perUnit), ['90.0', '0.0', '90.0']);
+});
