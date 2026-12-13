@@ -17,6 +17,7 @@ async function loadService(source, readError = null) {
                 select() { return this; },
                 eq(_column, value) { id = value; return this; },
                 insert(rows) { payload = rows[0]; return this; },
+                update(row) { payload = row; return this; },
                 then(resolve, reject) {
                     assert.equal(table, 'recipe_sources');
                     sourceWrites.push(structuredClone(payload));
@@ -40,8 +41,8 @@ async function loadService(source, readError = null) {
     const service = new SourceTextModule(await readFile(new URL('../src/services/recipeService.js', import.meta.url), 'utf8'));
     await service.link(async (specifier) => {
         if (specifier === '../supabase') return supabaseModule;
-        assert.equal(specifier, '../utils/normalizeIngredientKey.js');
-        const dependency = new SourceTextModule(await readFile(new URL('../src/utils/normalizeIngredientKey.js', import.meta.url), 'utf8'));
+        assert.ok(['../utils/normalizeIngredientKey.js', '../utils/extraCosts.js'].includes(specifier));
+        const dependency = new SourceTextModule(await readFile(new URL('../src/services/' + specifier, import.meta.url), 'utf8'));
         await dependency.link(() => { throw new Error('Unexpected dependency'); });
         return dependency;
     });
@@ -145,4 +146,23 @@ test('source URL is associated with the new recipe and ungrouped steps remain in
     assert.deepEqual(sourceWrites, [{ recipe_id: copy.id, url: source.recipe_sources[0].url }]);
     assert.deepEqual(writes[0].steps, source.steps);
     assert.deepEqual(writes[0].ingredients.slice(1), source.ingredients);
+});
+
+test('additional costs survive save, copy and deletion without becoming ingredients', async () => {
+    const extraCosts = [{ name: '包装代', amount: 12.5, basis: 'unit' }, { name: '冷蔵', amount: 80, basis: 'batch' }];
+    for (const type of ['bread', 'normal']) {
+        const row = { name: '粉', quantity: '500', unit: 'g', ...(type === 'bread' ? { _group: 'flour' } : {}) };
+        const source = { ...baseRecipe, recipe_sources: [], steps: [], ingredients: [{ _meta: true, type, yieldRate: 0.9 }, row] };
+        const { recipeService, writes } = await loadService(source);
+        const recipe = await recipeService.getRecipe(source.id);
+        assert.deepEqual(recipe.extraCosts, []);
+        const saved = await recipeService.updateRecipe({ ...recipe, extraCosts, sourceUrl: undefined }, user);
+        assert.deepEqual(saved.extraCosts, extraCosts);
+        assert.deepEqual(writes[0].ingredients, [{ ...source.ingredients[0], extraCosts }, row]);
+        const loaded = await loadService({ ...source, ...writes[0] });
+        const copy = await loaded.recipeService.duplicateRecipe({ id: source.id }, user);
+        assert.deepEqual(copy.extraCosts, extraCosts);
+        await recipeService.updateRecipe({ ...saved, extraCosts: [], sourceUrl: undefined }, user);
+        assert.deepEqual(writes[1].ingredients, source.ingredients);
+    }
 });

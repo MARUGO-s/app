@@ -1,3 +1,5 @@
+import { ExtraCostEditor } from './ExtraCosts';
+import { normalizeExtraCosts } from '../utils/extraCosts';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from './Button';
 import { Input } from './Input';
@@ -81,12 +83,12 @@ const buildProductAiAnalysisHtml = ({ recipe, proposal, conversation = [] }) => 
 <section><h2>AIエージェント所見</h2>${agentHtml}</section>${conversationHtml}</main></body></html>`;
 };
 
-export const RecipeForm = ({ onSave, onCancel, initialData }) => {
+export const RecipeForm = ({ onSave, onCancel, initialData, openExpenses = false }) => {
     const safeInitialData = initialData || {};
     const { user } = useAuth();
     const toast = useToast();
 
-    const [workTab, setWorkTab] = useState('ingredients'); // 'ingredients' | 'steps'
+    const [workTab, setWorkTab] = useState(openExpenses ? 'expenses' : 'ingredients');
     const [importMode, setImportMode] = useState(null); // 'url' | 'image' | 'pdf' | null
 
     // Price list cache
@@ -195,6 +197,8 @@ export const RecipeForm = ({ onSave, onCancel, initialData }) => {
         servings: safeInitialData.servings || '',
         prepTime: parseRecipeMinutes(safeInitialData.prepTime) ?? '',
         cookTime: parseRecipeMinutes(safeInitialData.cookTime) ?? '',
+        extraCosts: normalizeExtraCosts(safeInitialData.extraCosts),
+        yieldRate: safeInitialData.yieldRate,
         ingredients: initialIngredients,
         ingredientGroups: initialIngredientGroups,
         steps: initialSteps, // Use transformed steps
@@ -813,10 +817,16 @@ export const RecipeForm = ({ onSave, onCancel, initialData }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        // Basic validation could go here
+        const extraCosts = normalizeExtraCosts(formData.extraCosts);
+        if (extraCosts.length !== formData.extraCosts.length ||
+            extraCosts.some(row => Math.round(row.amount * 100) / 100 !== row.amount)) {
+            setWorkTab('expenses');
+            toast.warning('追加費用の名称と税込金額（0.01円以上、小数第2位まで）を入力してください。');
+            return;
+        }
 
         let finalIngredients = [];
-        let finalGroups = [];
+        let finalGroups = formData.ingredientGroups;
 
         if (formData.type === 'bread') {
             finalIngredients = formData.ingredients.map((item) => {
@@ -861,7 +871,7 @@ export const RecipeForm = ({ onSave, onCancel, initialData }) => {
 
         // Process Steps Sections
         let finalSteps = [];
-        let finalStepGroups = [];
+        let finalStepGroups = formData.stepGroups;
         const stepSections = formData.stepSections || [];
 
         if (stepSections.length === 0 && formData.steps.length > 0) {
@@ -890,6 +900,7 @@ export const RecipeForm = ({ onSave, onCancel, initialData }) => {
             ...formData,
             prepTime: timeMode === 'auto' ? '' : formData.prepTime,
             cookTime: timeMode === 'auto' ? '' : formData.cookTime,
+            extraCosts,
             ingredients: finalIngredients,
             ingredientGroups: finalGroups,
             steps: finalSteps, // Now passing objects with groupId instead of strings!
@@ -1429,6 +1440,13 @@ export const RecipeForm = ({ onSave, onCancel, initialData }) => {
                                         >
                                             作り方 <span className="recipe-form-mock__nav-count">{stepCount.toLocaleString()}</span>
                                         </button>
+                                        <button
+                                            type="button"
+                                            className={`recipe-form-mock__nav-btn ${workTab === 'expenses' ? 'active' : ''}`}
+                                            onClick={() => setWorkTab('expenses')}
+                                        >
+                                            追加費用 <span className="recipe-form-mock__nav-count">{formData.extraCosts.length}</span>
+                                        </button>
                                     </div>
 
                                     <div className="recipe-form-mock__workspace-right">
@@ -1450,13 +1468,18 @@ export const RecipeForm = ({ onSave, onCancel, initialData }) => {
                                                 </button>
                                             </div>
                                         ) : (
-                                            <div className="recipe-form-mock__hint">ドラッグで並び替えできます</div>
+                                            workTab === 'steps' && <div className="recipe-form-mock__hint">ドラッグで並び替えできます</div>
                                         )}
                                     </div>
                                 </div>
 
                                 <div className="recipe-form-mock__workspace-body">
-                                    {workTab === 'ingredients' ? (
+                                    {workTab === 'expenses' ? (
+                                        <ExtraCostEditor
+                                            rows={formData.extraCosts}
+                                            onChange={extraCosts => setFormData(prev => ({ ...prev, extraCosts }))}
+                                        />
+                                    ) : workTab === 'ingredients' ? (
                                         <div className="recipe-form-mock__editor-surface">
                                             {formData.type === 'bread' ? (
                                                 <RecipeFormBread formData={formData} setFormData={setFormData} />

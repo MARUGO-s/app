@@ -111,3 +111,18 @@ test('food, alcohol, supplies, zero and bread keep their original tax calculatio
     const bread = { ...recipe, type: 'bread', flours: [{ name: '粉', quantity: 100, unit: 'g', purchaseCost: 1000, cost: 100 }], breadIngredients: [{ name: '酒', quantity: 10, unit: 'g', purchaseCost: 1000, cost: 10, itemCategory: 'alcohol' }] };
     assert.ok(totalValues(render(bread)).every(value => value === '¥119'));
 });
+
+test('screen and print separate materials from tax-inclusive expenses for normal and bread recipes', () => {
+    const extraCosts = [{ name: '袋', amount: 12, basis: 'unit' }, { name: '保存費', amount: 50, basis: 'batch' }];
+    const flour = { name: '粉', quantity: 100, unit: 'g', cost: 100 };
+    for (const type of ['normal', 'bread']) {
+        const html = render({ ...recipe, type, ingredients: [flour], flours: [flour], breadIngredients: [], extraCosts, servings: '4個' });
+        const printStart = html.indexOf('class="print-layout"');
+        for (const section of [html.slice(0, printStart), html.slice(printStart)]) {
+            const text = section.replace(/<[^>]*>/g, '');
+            assert.match(text, /材料原価（税込）:\s*¥108/);
+            assert.match(text, /袋（1個あたり）¥12/);
+            assert.match(text, /費用込み合計原価（税込）¥206/);
+        }
+    }
+});
