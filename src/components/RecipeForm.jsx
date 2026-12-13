@@ -1,3 +1,4 @@
+import { normalizeBreadFlours } from '../utils/breadFlour.js';
 import { ExtraCostEditor } from './ExtraCosts';
 import { normalizeExtraCosts } from '../utils/extraCosts';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -84,7 +85,7 @@ const buildProductAiAnalysisHtml = ({ recipe, proposal, conversation = [] }) => 
 };
 
 export const RecipeForm = ({ onSave, onCancel, initialData, openExpenses = false }) => {
-    const safeInitialData = initialData || {};
+    const safeInitialData = useMemo(() => normalizeBreadFlours(initialData) || {}, [initialData]);
     const { user } = useAuth();
     const toast = useToast();
 
