@@ -23,3 +23,10 @@
 .extra-summary label b { margin-left: auto; white-space: nowrap; }
 .extra-summary input[type=checkbox] { width: 1rem; height: 1rem; accent-color: #ba500c; flex-shrink: 0; }
 .extra-summary small { display: block; margin-bottom: .6rem; }
+details.extra-summary { margin-top: 0; }
+.extra-summary > summary {
+    cursor: pointer; padding: .45rem 0; min-height: 1.5rem;
+}
+.extra-summary > summary::marker { color: #98400b; }
+.extra-summary > summary span { float: right; font-size: .82rem; color: #475569; }
+.extra-summary[open] > summary { margin-bottom: .5rem; }

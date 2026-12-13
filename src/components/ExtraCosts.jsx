@@ -41,11 +41,9 @@ export function ExtraCostEditor({ rows, onChange }) {
 
 export function ExtraCostSummary({ rows, costs, onEdit, excluded = [], onToggle }) {
     if (!rows.length && !onEdit) return null;
-    return (
-        <div className="extra-summary">
-            <div><strong>追加費用（税込）</strong>
-                {onEdit && <button type="button" onClick={onEdit}>{rows.length ? '費用を編集' : '＋ 包装代・梱包費・保存費を登録'}</button>}
-            </div>
+    const content = (
+        <>
+            {onEdit && <div><button type="button" onClick={onEdit}>{rows.length ? '費用を編集' : '＋ 包装代・梱包費・保存費を登録'}</button></div>}
             {rows.map((row, i) => (
                 <label key={i}>
                     {onToggle && <input type="checkbox" checked={!excluded.includes(i)} onChange={() => onToggle(i)} />}
@@ -59,6 +57,18 @@ export function ExtraCostSummary({ rows, costs, onEdit, excluded = [], onToggle 
                     <div><strong>費用込み合計原価（税込）</strong><strong>{yen(costs.costNum)}</strong></div>
                 </>}
             </>}
-        </div>
+        </>
+    );
+    if (!onToggle) {
+        return <div className="extra-summary"><div><strong>追加費用（税込）</strong></div>{content}</div>;
+    }
+    return (
+        <details className="extra-summary">
+            <summary>
+                <strong>追加費用（税込）</strong>
+                <span>{rows.length ? `${rows.length - excluded.length}/${rows.length}件を適用` : '未登録'}</span>
+            </summary>
+            {content}
+        </details>
     );
 }

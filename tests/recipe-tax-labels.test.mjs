@@ -118,6 +118,9 @@ test('screen and print separate materials from tax-inclusive expenses for normal
     for (const type of ['normal', 'bread']) {
         const html = render({ ...recipe, type, ingredients: [flour], flours: [flour], breadIngredients: [], extraCosts, servings: '4個' });
         const printStart = html.indexOf('class="print-layout"');
+        const screen = html.slice(0, printStart);
+        assert.match(screen, /<details class="extra-summary"><summary>.*?2\/2件を適用.*?<\/summary>.*?type="checkbox".*?<\/details>/s);
+        assert.doesNotMatch(html.slice(printStart), /<details[^>]*class="extra-summary"/);
         for (const section of [html.slice(0, printStart), html.slice(printStart)]) {
             const text = section.replace(/<[^>]*>/g, '');
             assert.match(text, /材料原価（税込）:\s*¥108/);
