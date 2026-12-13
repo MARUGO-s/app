@@ -3,6 +3,8 @@ import { calculateCosts, normalizeExtraCosts } from '../utils/extraCosts';
 import React from 'react';
 import { Button } from './Button';
 import { Card } from './Card';
+import { BreadStageHeading } from './BreadStageHeading';
+import { breadSections } from '../utils/breadSections.js';
 import { Modal } from './Modal';
 import { RecipeAiMagiProgressModal } from './RecipeAiMagiProgressModal';
 import { translationService } from '../services/translationService';
@@ -2335,30 +2337,24 @@ export const RecipeDetail = ({
         return mapped.length ? mapped : [{ id: 'default', name: null, items: ingredients.filter(ing => !skipGroupIds.has(ing.groupId)) }];
     }, [displayRecipe.ingredientGroups, ingredients]);
 
+    const sectionsForBread = React.useMemo(() =>
+        costAdjustedRecipe.type === 'bread' ? breadSections(costAdjustedRecipe) : [], [costAdjustedRecipe]
+    );
     const breadPrintContext = React.useMemo(() => {
         if (displayRecipe.type !== 'bread') return null;
         const flours = costAdjustedRecipe.flours || [];
         const others = costAdjustedRecipe.breadIngredients || [];
-        const totalFlour = flours.reduce((sum, f) => sum + (parseFloat(f.quantity) || 0), 0);
-        const grandTotal = totalFlour + others.reduce((sum, o) => sum + (parseFloat(o.quantity) || 0), 0);
+        const totalFlour = sectionsForBread.reduce((sum, section) => sum + section.flourWeight, 0);
+        const grandTotal = [...flours, ...others].reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
         const target = parseFloat(targetTotal);
 
-        let scaleFactor = 1;
-        const getBaseValue = () => {
-            if (baseItem === 'total') return grandTotal;
-            if (baseItem === 'flourTotal') return totalFlour;
-            if (baseItem.startsWith('flour-')) {
-                const idx = parseInt(baseItem.split('-')[1], 10);
-                return parseFloat(flours[idx]?.quantity) || 0;
-            }
-            if (baseItem.startsWith('other-')) {
-                const idx = parseInt(baseItem.split('-')[1], 10);
-                return parseFloat(others[idx]?.quantity) || 0;
-            }
-            return grandTotal;
-        };
-        const baseVal = getBaseValue();
-        scaleFactor = (target && baseVal) ? (target / baseVal) : 1;
+        const baseSection = sectionsForBread.find(section => section.rows.some(row => row.key === baseItem));
+        const selected = baseSection?.rows.find(row => row.key === baseItem)?.item;
+        const baseVal = selected ? (parseFloat(selected.quantity) || 0)
+            : baseItem === 'flourTotal' ? totalFlour : grandTotal;
+        const baseName = selected ? [baseSection.title, selected.name || '材料'].filter(Boolean).join(' ／ ')
+            : baseItem === 'flourTotal' ? '粉グループの総重量' : null;
+        const scaleFactor = (target && baseVal) ? (target / baseVal) : 1;
 
         const calcPercent = (qty) => totalFlour ? ((parseFloat(qty) || 0) / totalFlour * 100).toFixed(1) : '0.0';
         const getScaledQtyValue = (qty) => {
@@ -2387,6 +2383,8 @@ export const RecipeDetail = ({
         return {
             flours,
             others,
+            baseVal,
+            baseName,
             totalFlour,
             grandTotal,
             calcPercent,
@@ -2396,7 +2394,7 @@ export const RecipeDetail = ({
             scaleFactor,
             totalTaxIncluded: calcTaxedCost(flours) + calcTaxedCost(others)
         };
-    }, [costAdjustedRecipe.breadIngredients, costAdjustedRecipe.flours, displayRecipe.type, targetTotal, baseItem]);
+    }, [costAdjustedRecipe.breadIngredients, costAdjustedRecipe.flours, displayRecipe.type, targetTotal, baseItem, sectionsForBread]);
 
     const scaleStepText = (text) => scaleInstructionQuantities(
         text, breadPrintContext?.scaleFactor ?? normalEffectiveMultiplier
@@ -2518,20 +2516,7 @@ export const RecipeDetail = ({
 
     const printDescription = displayRecipe.description || sourceRecipe.description;
 
-    const breadBasisName = React.useMemo(() => {
-        if (displayRecipe.type !== 'bread' || !breadPrintContext) return null;
-        const { flours, others } = breadPrintContext;
-        if (baseItem === 'flourTotal') return '粉グループの総重量';
-        if (baseItem.startsWith('flour-')) {
-            const idx = parseInt(baseItem.split('-')[1], 10);
-            return (flours[idx]?.name || '材料');
-        }
-        if (baseItem.startsWith('other-')) {
-            const idx = parseInt(baseItem.split('-')[1], 10);
-            return (others[idx]?.name || '材料');
-        }
-        return null;
-    }, [displayRecipe.type, baseItem, breadPrintContext]);
+    const breadBasisName = breadPrintContext?.baseName;
 
     const normalBasisName = React.useMemo(() => {
         if (displayRecipe.type === 'bread' || normalBaseItem === 'multiplier') return null;
@@ -2910,6 +2895,59 @@ export const RecipeDetail = ({
         }
     }, [recipe?.id, normalEffectiveMultiplier, toast, categoryCostOverrides, selectedIngredientGroupStats?.baseOriginalCostTaxIncluded]);
 
+
+    const renderBreadTable = (section, print = false) => {
+        const { getScaledQtyValue, calcPercent, formatCostValue, scaleFactor } = breadPrintContext;
+        const name = section.title || tUi(section.key);
+        return (
+            <div className="bread-section" key={section.key}>
+                {section.title && !print
+                    ? <BreadStageHeading section={section} totalFlour={breadPrintContext.totalFlour} scale={scaleFactor} />
+                    : <h3 className={print ? 'print-group-heading' : 'ingredient-group-heading'}>{name}</h3>}
+                <div className="bread-table-wrap">
+                    <table className="ingredients-table bread-stage-table" aria-label={name}>
+                        <thead>
+                            <tr>
+                                <th>{tUi('ingredientName')}</th>
+                                <th>{tUi('quantity')}</th>
+                                <th>{tUi('unit')}</th>
+                                <th>%</th>
+                                <th>{renderCostHeading('purchase')}</th>
+                                <th>{renderCostHeading('cost')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {section.rows.map(({ key, item, field, index, reference }) => {
+                                const original = sourceRecipe[field]?.[index] || {};
+                                const qty = getScaledQtyValue(item.quantity);
+                                return (
+                                    <tr key={key}>
+                                        <td>
+                                            <div className="ingredient-name">
+                                                {!print && !reference && (
+                                                    <label className="base-item-control screen-only" title="この材料を基準に計算する">
+                                                        <input type="radio" name="baseItem" className="base-item-radio"
+                                                            checked={baseItem === key} onChange={() => setBaseItem(key)} />
+                                                        <span className="base-item-label">基準</span>
+                                                    </label>
+                                                )}
+                                                <span>{print ? renderPrintText(item.name, original.name) : renderText(item.name, original.name)}</span>
+                                            </div>
+                                        </td>
+                                        <td>{reference || (print ? renderPrintText(qty, targetTotal ? '' : original.quantity) : qty)}</td>
+                                        <td>{!reference && (item.unit || 'g')}</td>
+                                        <td>{reference ? '—' : calcPercent(item.quantity) + '%'}</td>
+                                        <td className="ingredient-cost-muted">{formatYen(item.purchaseCost) ?? '-'}</td>
+                                        <td>{item.cost ? '¥' + formatCostValue(item.cost) : '-'}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        );
+    };
 
     return (
         <>
@@ -3984,61 +4022,9 @@ export const RecipeDetail = ({
                                     <div className="bread-detail-view">
                                         {/* Helper for total calculation */}
                                         {(() => {
-                                            const flours = costAdjustedRecipe.flours || [];
-                                            const others = costAdjustedRecipe.breadIngredients || [];
-                                            const totalFlour = flours.reduce((sum, f) => sum + (parseFloat(f.quantity) || 0), 0);
-                                            const grandTotal = totalFlour + others.reduce((sum, o) => sum + (parseFloat(o.quantity) || 0), 0);
-                                            const totalPercent = totalFlour ? (grandTotal / totalFlour * 100).toFixed(1) : '0.0';
-
-                                            const calcPercent = (q) => totalFlour ? ((parseFloat(q) || 0) / totalFlour * 100).toFixed(1) : '0.0';
-
-                                            // Scaling logic
-                                            const target = parseFloat(targetTotal);
-                                            let scaleFactor = 1;
-                                            
-                                            const getBaseValue = () => {
-                                                if (baseItem === 'total') return grandTotal;
-                                                if (baseItem === 'flourTotal') return totalFlour;
-                                                if (baseItem.startsWith('flour-')) {
-                                                    const idx = parseInt(baseItem.split('-')[1], 10);
-                                                    return parseFloat(flours[idx]?.quantity) || 0;
-                                                }
-                                                if (baseItem.startsWith('other-')) {
-                                                    const idx = parseInt(baseItem.split('-')[1], 10);
-                                                    return parseFloat(others[idx]?.quantity) || 0;
-                                                }
-                                                return grandTotal;
-                                            };
-                                            const baseVal = getBaseValue();
-                                            scaleFactor = (target && baseVal) ? (target / baseVal) : 1;
-
-                                            const getBaseName = () => {
-                                                if (baseItem === 'total') return '仕上がり総重量';
-                                                if (baseItem === 'flourTotal') return '粉グループの総重量';
-                                                if (baseItem.startsWith('flour-')) {
-                                                    const idx = parseInt(baseItem.split('-')[1], 10);
-                                                    return (flours[idx]?.name || '材料') + ' の目標分量';
-                                                }
-                                                if (baseItem.startsWith('other-')) {
-                                                    const idx = parseInt(baseItem.split('-')[1], 10);
-                                                    return (others[idx]?.name || '材料') + ' の目標分量';
-                                                }
-                                                return '目標分量';
-                                            };
-
-                                            const getScaledQty = (q) => {
-                                                return scaleQuantityText(q, target ? scaleFactor : 1);
-                                            };
-                                            const getScaledCost = (c) => {
-                                                const raw = parseFloat(c) || 0;
-                                                if (!target) return raw;
-                                                const scaled = raw * scaleFactor;
-                                                return Math.round(scaled * 100) / 100;
-                                            };
-                                            const formatCost = (value) => {
-                                                if (!Number.isFinite(value)) return '-';
-                                                return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-                                            };
+                                            const { flours, others, totalFlour, grandTotal, scaleFactor, calcPercent } = breadPrintContext;
+                                            const totalPercent = calcPercent(grandTotal);
+                                            const targetLabel = breadBasisName ? breadBasisName + ' の目標分量' : '仕上がり総重量';
 
                                             return (
                                                 <>
@@ -4067,7 +4053,7 @@ export const RecipeDetail = ({
                                                         </div>
                                                         <div style={{ height: '1px', width: '100%', background: '#dee2e6' }}></div>
                                                         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
-                                                            <label htmlFor="target-total-input" style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#000' }}>{getBaseName()}:</label>
+                                                            <label htmlFor="target-total-input" style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#000' }}>{targetLabel}:</label>
                                                             <div style={{ position: 'relative' }}>
                                                                 <input
                                                                     id="target-total-input"
@@ -4107,133 +4093,17 @@ export const RecipeDetail = ({
                                                         )}
                                                     </div>
 
-                                                    <div className="bread-section" style={{ marginBottom: '2rem' }}>
-                                                        <h3 style={{
-                                                            fontSize: '1.2rem',
-                                                            borderLeft: '4px solid var(--color-primary)',
-                                                            paddingLeft: '10px',
-                                                            marginBottom: '1rem',
-                                                            marginTop: 0,
-                                                            display: 'flex',
-                                                            flexWrap: 'wrap',
-                                                            gap: '0.5rem',
-                                                            justifyContent: 'space-between',
-                                                            alignItems: 'center',
-                                                            color: 'var(--color-text-main)'
-                                                        }}>
-                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                                                <label className="base-item-control screen-only" title="粉グループ総重量を基準に計算する">
-                                                                    <input type="radio" name="baseItem" className="base-item-radio" checked={baseItem === 'flourTotal'} onChange={() => setBaseItem('flourTotal')} />
-                                                                    <span className="base-item-label">基準</span>
-                                                                </label>
-                                                                <span>{tUi('flourGroup')}</span>
-                                                            </div>
-                                                            <span style={{ fontSize: '0.9rem', background: 'var(--color-primary)', color: 'white', padding: '4px 12px', borderRadius: '20px', fontWeight: 'bold' }}>Total: {targetTotal ? getScaledQty(totalFlour) : totalFlour}g (100%)</span>
-                                                        </h3>
-                                                        <div style={{ overflowX: 'auto', width: '100%' }}>
-                                                            <table className="ingredients-table">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th>{tUi('ingredientName')}</th>
-                                                                    <th style={{ textAlign: 'right' }}>{tUi('quantityGram')}</th>
-                                                                    <th style={{ textAlign: 'center', width: '60px' }}>%</th>
-                                                                    <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('purchase')}</th>
-                                                                    <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('cost')}</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                {flours.map((item, i) => {
-                                                                    const originalItem = sourceRecipe.flours?.[i] || {};
-                                                                    return (
-                                                                        <tr key={i}>
-                                                                            <td>
-                                                                                <div className="ingredient-name">
-                                                                                    <label className="base-item-control screen-only" title="この材料を基準に計算する">
-                                                                                        <input type="radio" name="baseItem" className="base-item-radio" checked={baseItem === `flour-${i}`} onChange={() => setBaseItem(`flour-${i}`)} />
-                                                                                        <span className="base-item-label">基準</span>
-                                                                                    </label>
-                                                                                    <span>{item.group && <small>{item.group} ／ </small>}{renderText(item.name, originalItem?.name)}</span>
-                                                                                </div>
-                                                                            </td>
-                                                                            <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
-                                                                                {targetTotal ? (
-                                                                                    <span style={{ color: 'var(--color-primary)' }}>{getScaledQty(item.quantity)}</span>
-                                                                                ) : (
-                                                                                    item.quantity
-                                                                                )}
-                                                                            </td>
-                                                                            <td style={{ textAlign: 'center', fontWeight: 'bold', color: 'var(--color-primary)' }}>
-                                                                                {calcPercent(item.quantity)}%
-                                                                            </td>
-                                                                            <td className="ingredient-cost-muted" style={{ textAlign: 'right' }}>{formatYen(item.purchaseCost) ?? '-'}</td>
-                                                                            <td style={{ textAlign: 'right' }}>
-                                                                                {item.cost ? `¥${formatCost(getScaledCost(item.cost))}` : '-'}
-                                                                            </td>
-                                                                        </tr>
-                                                                    );
-                                                                })}
-                                                            </tbody>
-                                                            </table>
-                                                        </div>
+                                                    <div className="bread-flour-basis">
+                                                        <label className="base-item-control screen-only" title="粉グループ総重量を基準に計算する">
+                                                            <input type="radio" name="baseItem" className="base-item-radio" checked={baseItem === 'flourTotal'} onChange={() => setBaseItem('flourTotal')} />
+                                                            <span className="base-item-label">基準</span>
+                                                        </label>
+                                                        粉合計 {(totalFlour * scaleFactor).toLocaleString()} g（100%）
                                                     </div>
+                                                    {sectionsForBread.map(section => renderBreadTable(section))}
 
-                                                    <div className="bread-section" style={{ marginTop: '3rem' }}>
-                                                        <h3 style={{
-                                                            fontSize: '1.2rem',
-                                                            borderLeft: '4px solid #f39c12',
-                                                            paddingLeft: '10px',
-                                                            marginBottom: '1rem',
-                                                            color: 'var(--color-text-main)'
-                                                        }}>
-                                                            {tUi('otherIngredients')}
-                                                        </h3>
-                                                        <div style={{ overflowX: 'auto', width: '100%' }}>
-                                                            <table className="ingredients-table">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th>{tUi('ingredientName')}</th>
-                                                                    <th style={{ textAlign: 'right' }}>{tUi('quantityGram')}</th>
-                                                                    <th style={{ textAlign: 'center', width: '60px' }}>%</th>
-                                                                    <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('purchase')}</th>
-                                                                    <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('cost')}</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                {others.map((item, i) => {
-                                                                    const originalItem = sourceRecipe.breadIngredients?.[i] || {};
-                                                                    return (
-                                                                        <tr key={i}>
-                                                                            <td>
-                                                                                <div className="ingredient-name">
-                                                                                    <label className="base-item-control screen-only" title="この材料を基準に計算する">
-                                                                                        <input type="radio" name="baseItem" className="base-item-radio" checked={baseItem === `other-${i}`} onChange={() => setBaseItem(`other-${i}`)} />
-                                                                                        <span className="base-item-label">基準</span>
-                                                                                    </label>
-                                                                                    <span>{item.group && <small>{item.group} ／ </small>}{renderText(item.name, originalItem?.name)}</span>
-                                                                                </div>
-                                                                            </td>
-                                                                            <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
-                                                                                {targetTotal ? (
-                                                                                    <span style={{ color: 'var(--color-primary)' }}>{getScaledQty(item.quantity)}</span>
-                                                                                ) : (
-                                                                                    item.quantity
-                                                                                )}
-                                                                            </td>
-                                                                            <td style={{ textAlign: 'center', fontWeight: 'bold', color: 'var(--color-text-muted)' }}>
-                                                                                {calcPercent(item.quantity)}%
-                                                                            </td>
-                                                                            <td className="ingredient-cost-muted" style={{ textAlign: 'right' }}>{formatYen(item.purchaseCost) ?? '-'}</td>
-                                                                            <td style={{ textAlign: 'right' }}>
-                                                                                {item.cost ? `¥${formatCost(getScaledCost(item.cost))}` : '-'}
-                                                                            </td>
-                                                                        </tr>
-                                                                    );
-                                                                })}
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-
-                                                    <div className="cost-summary">
+                                                    <div>
+                                                        <div className="cost-summary">
                                                             <span className="cost-summary__label">{extraCosts.length ? '材料原価（税込）' : tUi('totalCost')}:</span>
                                                             <span className="cost-summary__value">
                                                                 ¥{(() => {
@@ -4945,14 +4815,7 @@ export const RecipeDetail = ({
                                     {breadPrintContext?.grandTotal ? (
                                         <div style={{ marginTop: '4px', fontSize: '0.85rem' }}>
                                             <span className="preview-control-note">
-                                                現在の{breadBasisName || '総重量'}: {
-                                                    (breadBasisName === '粉グループの総重量' 
-                                                        ? breadPrintContext.totalFlour 
-                                                        : (breadBasisName 
-                                                            ? (parseFloat(breadPrintContext.flours.find(f => f.name === breadBasisName)?.quantity || breadPrintContext.others.find(o => o.name === breadBasisName)?.quantity) || 0)
-                                                            : breadPrintContext.grandTotal)
-                                                    ).toLocaleString()
-                                                }g
+                                                現在の{breadBasisName || '総重量'}: {breadPrintContext.baseVal.toLocaleString()}g
                                             </span>
                                             {breadBasisName && (
                                                 <div style={{ color: 'var(--color-primary)', fontWeight: 'bold', marginTop: '2px' }}>
@@ -5029,77 +4892,41 @@ export const RecipeDetail = ({
                             <h3>{tUi('ingredients')}</h3>
                             {displayRecipe.type === 'bread' ? (
                                 <div className="preview-ingredients-bread">
-                                    {/* パンレシピの場合 */}
-                                    <div className="bread-group">
-                                        <h4>{tUi('flourGroup')}</h4>
-                                        <table className="preview-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>{tUi('ingredientName')}</th>
-                                                    <th style={{ textAlign: 'right' }}>{tUi('quantity')}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {(costAdjustedRecipe.flours || []).map((item, i) => {
-                                                    const itemId = `flour-${i}`;
-                                                    const qty = breadPrintContext ? breadPrintContext.getScaledQtyValue(item.quantity) : item.quantity;
-                                                    return (
+                                    {sectionsForBread.map(section => (
+                                        <div className="bread-group" key={section.key}>
+                                            <h4>{section.title || tUi(section.key)}</h4>
+                                            <table className="preview-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>{tUi('ingredientName')}</th>
+                                                        <th style={{ textAlign: 'right' }}>{tUi('quantity')}</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {section.rows.map(({ item, key, reference }) => (
                                                         <tr
-                                                            key={i}
-                                                            className={previewCompletedIngredients.has(itemId) ? 'is-completed' : ''}
-                                                            onClick={() => togglePreviewIngredient(itemId)}
+                                                            key={key}
+                                                            className={previewCompletedIngredients.has(key) ? 'is-completed' : ''}
+                                                            onClick={() => togglePreviewIngredient(key)}
                                                             role="button"
                                                             tabIndex={0}
                                                             onKeyDown={(e) => {
                                                                 if (e.key === 'Enter' || e.key === ' ') {
                                                                     e.preventDefault();
-                                                                    togglePreviewIngredient(itemId);
+                                                                    togglePreviewIngredient(key);
                                                                 }
                                                             }}
                                                         >
-                                                            <td>{item.group && <small>{item.group} ／ </small>}{item.name}</td>
-                                                            <td style={{ textAlign: 'right' }}>{qty}g</td>
+                                                            <td>{item.name}</td>
+                                                            <td style={{ textAlign: 'right' }}>
+                                                                {reference || breadPrintContext.getScaledQtyValue(item.quantity) + (item.unit || 'g')}
+                                                            </td>
                                                         </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                    <div className="bread-group">
-                                        <h4>{tUi('otherIngredients')}</h4>
-                                        <table className="preview-table">
-                                            <thead>
-                                                <tr>
-                                                    <th>{tUi('ingredientName')}</th>
-                                                    <th style={{ textAlign: 'right' }}>{tUi('quantity')}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {(costAdjustedRecipe.breadIngredients || []).map((item, i) => {
-                                                    const itemId = `bread-${i}`;
-                                                    const qty = breadPrintContext ? breadPrintContext.getScaledQtyValue(item.quantity) : item.quantity;
-                                                    return (
-                                                        <tr
-                                                            key={i}
-                                                            className={previewCompletedIngredients.has(itemId) ? 'is-completed' : ''}
-                                                            onClick={() => togglePreviewIngredient(itemId)}
-                                                            role="button"
-                                                            tabIndex={0}
-                                                            onKeyDown={(e) => {
-                                                                if (e.key === 'Enter' || e.key === ' ') {
-                                                                    e.preventDefault();
-                                                                    togglePreviewIngredient(itemId);
-                                                                }
-                                                            }}
-                                                        >
-                                                            <td>{item.group && <small>{item.group} ／ </small>}{item.name}</td>
-                                                            <td style={{ textAlign: 'right' }}>{qty}g</td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    ))}
                                 </div>
                             ) : (
                                 <div className="preview-ingredients-normal">
@@ -5341,80 +5168,7 @@ export const RecipeDetail = ({
                     <section className="detail-section">
                         <h2>{tUi('ingredients')}</h2>
                         {displayRecipe.type === 'bread' && breadPrintContext ? (
-                            <div>
-                                <div className="bread-section" style={{ marginBottom: '1.5rem' }}>
-                                    <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>{tUi('flourGroup')}</h3>
-                                    <table className="ingredients-table">
-                                        <thead>
-                                            <tr>
-                                                <th>{tUi('ingredientName')}</th>
-                                                <th style={{ textAlign: 'right' }}>{tUi('quantityGram')}</th>
-                                                <th style={{ textAlign: 'center', width: '60px' }}>%</th>
-                                                <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('purchase')}</th>
-                                                <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('cost')}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {breadPrintContext.flours.map((item, idx) => {
-                                                const originalItem = sourceRecipe.flours?.[idx] || {};
-                                                const displayQty = breadPrintContext.getScaledQtyValue(item.quantity);
-                                                const originalQty = targetTotal ? '' : originalItem.quantity;
-                                                return (
-                                                    <tr key={`print-flour-${idx}`}>
-                                                        <td>{item.group && <small>{item.group} ／ </small>}{renderPrintText(item.name, originalItem.name)}</td>
-                                                        <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
-                                                            {renderPrintText(displayQty, originalQty)}
-                                                        </td>
-                                                        <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#555' }}>
-                                                            {breadPrintContext.calcPercent(item.quantity)}%
-                                                        </td>
-                                                        <td className="ingredient-cost-muted" style={{ textAlign: 'right' }}>{formatYen(item.purchaseCost) ?? '-'}</td>
-                                                        <td style={{ textAlign: 'right' }}>
-                                                            {item.cost ? `¥${breadPrintContext.formatCostValue(item.cost)}` : '-'}
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <div className="bread-section">
-                                    <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>{tUi('otherIngredients')}</h3>
-                                    <table className="ingredients-table">
-                                        <thead>
-                                            <tr>
-                                                <th>{tUi('ingredientName')}</th>
-                                                <th style={{ textAlign: 'right' }}>{tUi('quantityGram')}</th>
-                                                <th style={{ textAlign: 'center', width: '60px' }}>%</th>
-                                                <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('purchase')}</th>
-                                                <th style={{ textAlign: 'right', width: '80px' }}>{renderCostHeading('cost')}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {breadPrintContext.others.map((item, idx) => {
-                                                const originalItem = sourceRecipe.breadIngredients?.[idx] || {};
-                                                const displayQty = breadPrintContext.getScaledQtyValue(item.quantity);
-                                                const originalQty = targetTotal ? '' : originalItem.quantity;
-                                                return (
-                                                    <tr key={`print-others-${idx}`}>
-                                                        <td>{item.group && <small>{item.group} ／ </small>}{renderPrintText(item.name, originalItem.name)}</td>
-                                                        <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
-                                                            {renderPrintText(displayQty, originalQty)}
-                                                        </td>
-                                                        <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#555' }}>
-                                                            {breadPrintContext.calcPercent(item.quantity)}%
-                                                        </td>
-                                                        <td className="ingredient-cost-muted" style={{ textAlign: 'right' }}>{formatYen(item.purchaseCost) ?? '-'}</td>
-                                                        <td style={{ textAlign: 'right' }}>
-                                                            {item.cost ? `¥${breadPrintContext.formatCostValue(item.cost)}` : '-'}
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
+                            sectionsForBread.map(section => renderBreadTable(section, true))
                         ) : (
                             printIngredientSections.map(section => {
                                 const originalSectionName = sourceRecipe.ingredientGroups?.find((g) => g.id === section.id)?.name || '';
