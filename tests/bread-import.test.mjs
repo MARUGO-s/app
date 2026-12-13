@@ -59,3 +59,27 @@ test('switching an existing recipe uses edited sections once and keeps subsequen
     assert.equal(switchToBread({ ...converted, type: 'normal' }).flours[0].quantity, '850');
     assert.equal(form.ingredientSections[0].items[0].quantity, '900');
 });
+
+test('bread quantities use grams and milliliters for abbreviated and embedded units', () => {
+    const form = switchToBread({ ingredients: [
+        { name: '小麦粉', quantity: '1', unit: 'キロ' },
+        { name: '全粒粉', quantity: '０．２㌔' },
+        { name: '水', quantity: '0.6', unit: 'Ｌ' },
+        { name: '牛乳', quantity: '0.1リットル' },
+        { name: '卵', quantity: '2', unit: '個' },
+    ] });
+    const values = items => items.map(item => [item.quantity, item.unit]);
+    assert.deepEqual(values(form.flours), [['1000', 'g'], ['200', 'g']]);
+    assert.deepEqual(values(form.breadIngredients), [['600', 'ml'], ['100', 'ml'], ['2', '個']]);
+});
+
+test('empty form rows are skipped, and seasonings stay outside the flour total', () => {
+    const flours = ['強力粉', 'フランス粉', 'イーグル粉', 'オーション粉', '地粉', 'フランスパン専用粉'];
+    const other = ['カレー粉', '山椒粉', '胡椒粉', 'フライ粉'];
+    const form = switchToBread({ ingredients: [
+        { name: ' ', quantity: '', unit: 'g' },
+        ...[...flours, ...other].map(name => ({ name, quantity: '10', unit: 'g' })),
+    ] });
+    assert.deepEqual(form.flours.map(item => item.name), flours);
+    assert.deepEqual(form.breadIngredients.map(item => item.name), other);
+});
