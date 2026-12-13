@@ -18,23 +18,24 @@ export function calculateCosts({ materials, rows, servings, weight, usage, price
     }
     const materialTotal = Math.round(materials);
     const validCount = Number.isFinite(servings) && servings > 0;
-    const extras = validCount ? batch + unit * servings : (unit ? null : batch);
-    const costNum = extras === null ? null : materialTotal + extras;
-    // Only materials and batch expenses are apportioned. One package is used per portion.
-    const portion = (base, quantity) => ({
-        materials: materialTotal / base * quantity,
-        extras: batch / base * quantity + unit,
-        total: (materialTotal + batch) / base * quantity + unit,
-    });
-    const perUnit = validCount ? portion(servings, 1) : null;
-    const perUsage = Number.isFinite(weight) && weight > 0 && Number.isFinite(usage) && usage >= 0
-        ? portion(weight, usage) : null;
-    const unitCost = perUnit?.total ?? null;
-    const usageCost = perUsage?.total ?? null;
-    const totalSales = validCount && price > 0 ? price * servings : null;
+    const byWeight = Number.isFinite(usage) && usage > 0;
+    const validWeight = Number.isFinite(weight) && weight > 0;
+    // Usage is the weight of one sale. Without it the count divides the entire batch.
+    const fraction = byWeight ? (validWeight ? usage / weight : null) : (validCount ? 1 / servings : null);
+    const perUnit = fraction === null ? null : {
+        materials: materialTotal * fraction,
+        extras: batch * fraction + unit,
+        total: (materialTotal + batch) * fraction + unit,
+    };
+    const totals = validCount && perUnit ? {
+        materials: byWeight ? perUnit.materials * servings : materialTotal,
+        extras: byWeight ? perUnit.extras * servings : batch + unit * servings,
+        total: byWeight ? perUnit.total * servings : materialTotal + batch + unit * servings,
+    } : null;
+    const totalSales = totals && price > 0 ? price * servings : null;
     return {
-        unit, batch, extras, costNum, unitCost, usageCost, perUnit, perUsage, totalSales,
-        costRate: totalSales ? costNum / totalSales * 100 : null,
-        usageCostRate: usageCost !== null && price > 0 ? usageCost / price * 100 : null,
+        unit, batch, byWeight, perUnit, totals, totalSales,
+        costRate: perUnit && price > 0 ? perUnit.total / price * 100 : null,
+        grossProfit: totalSales === null ? null : totalSales - totals.total,
     };
 }

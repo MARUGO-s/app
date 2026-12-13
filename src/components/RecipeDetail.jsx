@@ -2087,7 +2087,7 @@ export const RecipeDetail = ({
             materials: totalCostTaxIncluded, rows: selectedCosts, servings: servingsNum,
             weight: adjustedBatchWeight, usage: usageGramsNum, price: priceNum,
         });
-        const { costNum, costRate, totalSales, unitCost, usageCost, usageCostRate } = costs;
+        const { perUnit, byWeight, costRate, totalSales, grossProfit } = costs;
 
         return (
             <div className="profit-calculator screen-only" style={{
@@ -2130,7 +2130,7 @@ export const RecipeDetail = ({
                         </div>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <label style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666' }}>個数 (人分)</label>
+                        <label style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666' }}>{byWeight ? '販売個数' : '個数 (人分)'}</label>
                         <input
                             type="number"
                             value={calcServings}
@@ -2147,7 +2147,7 @@ export const RecipeDetail = ({
                         />
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <label style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666' }}>使用量 (g)</label>
+                        <label style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666' }}>1個の使用量 (g)</label>
                         <input
                             type="number"
                             min="0"
@@ -2165,41 +2165,21 @@ export const RecipeDetail = ({
                             }}
                         />
                     </div>
-                    {(unitCost !== null || usageCost !== null) && (
+                    {perUnit && (
                         <div style={{
                             marginLeft: 'auto',
                             minWidth: 0,
                             padding: '10px 14px',
-                            background: usageCostRate !== null
-                                ? (usageCostRate > 40 ? '#ffebee' : '#e8f5e9')
-                                : (costRate !== null ? (costRate > 40 ? '#ffebee' : '#e8f5e9') : '#eef3ff'),
+                            background: costRate === null ? '#eef3ff' : (costRate > 40 ? '#ffebee' : '#e8f5e9'),
                             borderRadius: '8px',
-                            border: `1px solid ${usageCostRate !== null
-                                ? (usageCostRate > 40 ? '#ffcdd2' : '#c8e6c9')
-                                : (costRate !== null ? (costRate > 40 ? '#ffcdd2' : '#c8e6c9') : '#d6e3ff')}`,
+                            border: `1px solid ${costRate === null ? '#d6e3ff' : (costRate > 40 ? '#ffcdd2' : '#c8e6c9')}`,
                             textAlign: 'right'
                         }}>
-                            {usageCostRate !== null && (
-                                <div style={{ marginBottom: '8px', paddingBottom: '8px', borderBottom: '1px dashed rgba(0,0,0,0.15)' }}>
-                                    <div style={{ fontSize: '0.82rem', color: '#555' }}>
-                                        最重要: 使用量ベース原価率
-                                    </div>
-                                    <div style={{ fontSize: '1.55rem', fontWeight: 800, lineHeight: 1.1, color: usageCostRate > 40 ? '#c62828' : '#1b5e20' }}>
-                                        {usageCostRate.toFixed(1)}%
-                                    </div>
-                                    {!extraCosts.length && usageCost !== null && (
-                                        <div style={{ fontSize: '0.88rem', color: '#475569', marginTop: '6px' }}>
-                                            {calcUsageGrams || '入力'}g 使用時の原価(税込): <strong>¥{usageCost.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                            {extraCosts.length > 0 && (
-                                <CostBreakdown costs={costs} usageGrams={calcUsageGrams} />
-                            )}
-                            {!extraCosts.length && unitCost !== null && (
-                                <div style={{ fontSize: '0.9rem', color: '#666', marginBottom: costRate !== null ? '6px' : '0' }}>
-                                    1個あたり原価(税込): <strong>¥{unitCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong>
+                            {extraCosts.length > 0 ? (
+                                <CostBreakdown costs={costs} usageGrams={calcUsageGrams} servings={servingsNum} />
+                            ) : (
+                                <div style={{ fontSize: '0.9rem', color: '#666', marginBottom: '6px' }}>
+                                    1個あたり原価{byWeight && `（${calcUsageGrams}g）`}(税込): <strong>¥{perUnit.total.toLocaleString(undefined, { maximumFractionDigits: byWeight ? 1 : 2 })}</strong>
                                 </div>
                             )}
                             {Number.isFinite(adjustedBatchWeight) && adjustedBatchWeight > 0 && (
@@ -2207,28 +2187,29 @@ export const RecipeDetail = ({
                                     出来上がり量(歩留まり反映): {formatCompactNumber(adjustedBatchWeight, { maximumFractionDigits: 1 })} g
                                 </div>
                             )}
-                            {costRate !== null && (
+                            {totalSales !== null && (
                                 <>
                                     <div style={{ fontSize: '0.9rem', color: '#666', marginBottom: '4px' }}>
-                                        予想売上: ¥{totalSales.toLocaleString()}
+                                        予想売上（{servingsNum}個分）: ¥{totalSales.toLocaleString()}
                                     </div>
                                     <div style={{ fontSize: '0.9rem', color: '#666', marginBottom: '4px', fontWeight: 'bold' }}>
-                                        粗利益: ¥{(totalSales - costNum).toLocaleString()}
-                                    </div>
-                                    <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: costRate > 40 ? '#d32f2f' : '#2e7d32' }}>
-                                        全体原価率: {costRate.toFixed(1)}%
+                                        粗利益（{servingsNum}個分）: ¥{grossProfit.toLocaleString(undefined, { maximumFractionDigits: byWeight ? 1 : 2 })}
                                     </div>
                                 </>
                             )}
-                            {!extraCosts.length && usageCost !== null && usageCostRate === null && (
-                                <div style={{ fontSize: '0.9rem', color: '#666', marginTop: '6px' }}>
-                                    {calcUsageGrams || '入力'}g 使用時の原価(税込): <strong>¥{usageCost.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>
+                            {costRate !== null && (
+                                <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: costRate > 40 ? '#d32f2f' : '#2e7d32' }}>
+                                    原価率: {costRate.toFixed(1)}%
                                 </div>
                             )}
                         </div>
                     )}
                 </div>
-                {!(Number.isFinite(totalWeightNum) && totalWeightNum > 0) && (
+                {byWeight && !perUnit ? (
+                    <div role="alert" style={{ color: '#b42318' }}>使用量で計算できません。材料の重量と歩留まりを確認してください。</div>
+                ) : byWeight && !costs.totals ? (
+                    <small style={{ color: '#475569' }}>販売個数を入力すると予想売上と粗利益が表示されます。</small>
+                ) : !(Number.isFinite(totalWeightNum) && totalWeightNum > 0) && (
                     <div style={{ marginTop: '0.6rem', fontSize: '0.78rem', color: '#64748b' }}>
                         使用量シミュレーションは重量(g)が集計できる材料がある場合に有効です。
                     </div>
