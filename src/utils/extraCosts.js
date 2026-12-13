@@ -16,17 +16,24 @@ export function calculateCosts({ materials, rows, servings, weight, usage, price
         if (row.basis === 'unit') unit += row.amount;
         else batch += row.amount;
     }
-    const shared = Math.round(materials) + batch;
+    const materialTotal = Math.round(materials);
     const validCount = Number.isFinite(servings) && servings > 0;
     const extras = validCount ? batch + unit * servings : (unit ? null : batch);
-    const costNum = extras === null ? null : Math.round(materials) + extras;
-    const unitCost = validCount ? shared / servings + unit : null;
-    // A portion uses a fraction of the batch, but always one complete package.
-    const usageCost = Number.isFinite(weight) && weight > 0 && Number.isFinite(usage) && usage >= 0
-        ? shared / weight * usage + unit : null;
+    const costNum = extras === null ? null : materialTotal + extras;
+    // Only materials and batch expenses are apportioned. One package is used per portion.
+    const portion = (base, quantity) => ({
+        materials: materialTotal / base * quantity,
+        extras: batch / base * quantity + unit,
+        total: (materialTotal + batch) / base * quantity + unit,
+    });
+    const perUnit = validCount ? portion(servings, 1) : null;
+    const perUsage = Number.isFinite(weight) && weight > 0 && Number.isFinite(usage) && usage >= 0
+        ? portion(weight, usage) : null;
+    const unitCost = perUnit?.total ?? null;
+    const usageCost = perUsage?.total ?? null;
     const totalSales = validCount && price > 0 ? price * servings : null;
     return {
-        unit, batch, extras, costNum, unitCost, usageCost, totalSales,
+        unit, batch, extras, costNum, unitCost, usageCost, perUnit, perUsage, totalSales,
         costRate: totalSales ? costNum / totalSales * 100 : null,
         usageCostRate: usageCost !== null && price > 0 ? usageCost / price * 100 : null,
     };

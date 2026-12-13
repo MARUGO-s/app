@@ -30,3 +30,16 @@ details.extra-summary { margin-top: 0; }
 .extra-summary > summary::marker { color: #98400b; }
 .extra-summary > summary span { float: right; font-size: .82rem; color: #475569; }
 .extra-summary[open] > summary { margin-bottom: .5rem; }
+.profit-calculator .cost-breakdown {
+    width: 100%; margin: 0 0 .35rem; border-collapse: collapse;
+    font-size: .85rem; font-variant-numeric: tabular-nums; color: #334155;
+}
+.cost-breakdown th, .cost-breakdown td {
+    text-align: right; padding: .2rem 0 .2rem .7rem; overflow-wrap: anywhere;
+}
+.cost-breakdown th:first-child { text-align: left; padding-left: 0; white-space: nowrap; }
+.cost-breakdown thead th { font-size: .8rem; color: #475569; }
+.cost-breakdown tbody th { font-weight: 500; }
+.cost-breakdown tbody tr:last-child > * {
+    border-top: 1px solid #64748b55; padding-top: .35rem; font-weight: 700; color: #172438;
+}
