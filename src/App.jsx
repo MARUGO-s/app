@@ -1943,7 +1943,8 @@ function AppContent() {
               ? '← 合成レシピ編集に戻る'
               : (searchParams.get('from') === 'composite-cost' ? '← 合成原価に戻る' : undefined))}
           onList={searchParams.get('from') === 'planner' ? handleSwitchToMain : undefined}
-          onEdit={() => setSearchParams({
+          onEdit={(tab) => setSearchParams({
+            ...(tab === 'expenses' ? { tab } : {}),
             view: 'edit',
             id: selectedRecipe.id,
             ...(searchParams.get('from') ? { from: searchParams.get('from') } : {}),
@@ -1991,6 +1992,7 @@ function AppContent() {
             <RecipeForm
               key={`edit-${selectedRecipeId}`}
               initialData={editRecipe}
+              openExpenses={searchParams.get('tab') === 'expenses'}
               onCancel={() => setSearchParams({ view: 'detail', id: selectedRecipeId, ...getDetailReturnParams() })}
               onSave={(updatedRecipe) => handleSaveRecipe(updatedRecipe, true)}
             />

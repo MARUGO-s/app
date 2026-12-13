@@ -1,3 +1,5 @@
+import { ExtraCostSummary } from './ExtraCosts';
+import { calculateCosts, normalizeExtraCosts } from '../utils/extraCosts';
 import React from 'react';
 import { Button } from './Button';
 import { Card } from './Card';
@@ -980,7 +982,9 @@ export const RecipeDetail = ({
 
     // Profit Calculator State
     const [salesPrice, setSalesPrice] = React.useState('');
-    const [calcServings, setCalcServings] = React.useState('');
+    const [calcServings, setCalcServings] = React.useState(() => String(parseFloat(recipe.servings) || ''));
+    const [excludedCosts, setExcludedCosts] = React.useState([]);
+    React.useEffect(() => { setExcludedCosts([]); }, [recipe.id]);
     const [calcUsageGrams, setCalcUsageGrams] = React.useState('');
     const [calcYieldRate, setCalcYieldRate] = React.useState('1');
     const [isSavingRecipeYieldRate, setIsSavingRecipeYieldRate] = React.useState(false);
@@ -1959,7 +1963,7 @@ export const RecipeDetail = ({
     // Initialize calcServings when recipe changes
     React.useEffect(() => {
         if (recipe && recipe.servings) {
-            setCalcServings(recipe.servings.toString());
+            setCalcServings(String(parseFloat(recipe.servings) || ''));
         } else {
             setCalcServings('');
         }
@@ -2067,11 +2071,9 @@ export const RecipeDetail = ({
     };
 
     // --- Helper for Profit Calculation UI ---
-    // Note: totalCost passed here usually represents Tax Excluded (sum of ingredients).
-    // We will apply 8% tax (consumption tax for food ingredients) to get the "Actual Cost".
+    const extraCosts = normalizeExtraCosts(sourceRecipe.extraCosts);
+    const selectedCosts = extraCosts.filter((_, i) => !excludedCosts.includes(i));
     const renderProfitCalculator = (totalCostTaxIncluded, totalWeightGramsForUsage = null) => {
-        // totalCostTaxIncluded is already tax included
-        const costNum = Math.round(parseFloat(totalCostTaxIncluded));
         const priceNum = parseFloat(salesPrice);
         const servingsNum = parseFloat(calcServings);
         const usageGramsNum = parseFloat(calcUsageGrams);
@@ -2081,31 +2083,11 @@ export const RecipeDetail = ({
             ? totalWeightNum * yieldRate
             : NaN;
 
-        let costRate = null;
-        let totalSales = null;
-        let unitCost = null;
-        let costPerGram = null;
-        let usageCost = null;
-        let usageCostRate = null;
-
-        if (!isNaN(costNum) && !isNaN(servingsNum) && servingsNum > 0) {
-            unitCost = costNum / servingsNum;
-        }
-
-        if (!isNaN(costNum) && !isNaN(priceNum) && !isNaN(servingsNum) && priceNum > 0 && servingsNum > 0) {
-            totalSales = priceNum * servingsNum;
-            costRate = (costNum / totalSales) * 100;
-        }
-
-        if (!isNaN(costNum) && Number.isFinite(adjustedBatchWeight) && adjustedBatchWeight > 0) {
-            costPerGram = costNum / adjustedBatchWeight;
-        }
-        if (costPerGram !== null && !isNaN(usageGramsNum) && usageGramsNum >= 0) {
-            usageCost = costPerGram * usageGramsNum;
-            if (!isNaN(priceNum) && priceNum > 0) {
-                usageCostRate = (usageCost / priceNum) * 100;
-            }
-        }
+        const costs = calculateCosts({
+            materials: totalCostTaxIncluded, rows: selectedCosts, servings: servingsNum,
+            weight: adjustedBatchWeight, usage: usageGramsNum, price: priceNum,
+        });
+        const { costNum, costRate, totalSales, unitCost, usageCost, usageCostRate } = costs;
 
         return (
             <div className="profit-calculator screen-only" style={{
@@ -2119,6 +2101,13 @@ export const RecipeDetail = ({
                     <span>💰 原価率シミュレーター <small style={{ fontSize: '0.7em', fontWeight: 'normal' }}>(税込計算)</small></span>
                     <span style={{ fontSize: '0.7em', fontWeight: 'normal' }}>※原価は材料ごとに税率(8% or 10%)を適用</span>
                 </h4>
+                <ExtraCostSummary
+                    rows={extraCosts}
+                    costs={costs}
+                    excluded={excludedCosts}
+                    onToggle={i => setExcludedCosts(prev => prev.includes(i) ? prev.filter(j => j !== i) : [...prev, i])}
+                    onEdit={!isDeleted && (canEdit || forceEditEnabled) && onEdit ? () => onEdit('expenses') : undefined}
+                />
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <label style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666' }}>販売価格 (1個/1人)</label>
@@ -2175,7 +2164,7 @@ export const RecipeDetail = ({
                             }}
                         />
                     </div>
-                    {unitCost !== null && (
+                    {(unitCost !== null || usageCost !== null) && (
                         <div style={{
                             marginLeft: 'auto',
                             padding: '10px 14px',
@@ -2203,9 +2192,11 @@ export const RecipeDetail = ({
                                     )}
                                 </div>
                             )}
-                            <div style={{ fontSize: '0.9rem', color: '#666', marginBottom: costRate !== null ? '6px' : '0' }}>
-                                1個あたり原価(税込): <strong>¥{unitCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong>
-                            </div>
+                            {unitCost !== null && (
+                                <div style={{ fontSize: '0.9rem', color: '#666', marginBottom: costRate !== null ? '6px' : '0' }}>
+                                    1個あたり原価(税込): <strong>¥{unitCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong>
+                                </div>
+                            )}
                             {Number.isFinite(adjustedBatchWeight) && adjustedBatchWeight > 0 && (
                                 <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '4px' }}>
                                     出来上がり量(歩留まり反映): {formatCompactNumber(adjustedBatchWeight, { maximumFractionDigits: 1 })} g
@@ -4257,7 +4248,7 @@ export const RecipeDetail = ({
                                                     </div>
 
                                                     <div className="cost-summary">
-                                                            <span className="cost-summary__label">{tUi('totalCost')}:</span>
+                                                            <span className="cost-summary__label">{extraCosts.length ? '材料原価（税込）' : tUi('totalCost')}:</span>
                                                             <span className="cost-summary__value">
                                                                 ¥{(() => {
                                                                     // Calculate Total Tax Included
@@ -4281,7 +4272,7 @@ export const RecipeDetail = ({
 
                                                             </span>
                                                         </div>
-                                                        <p className="recipe-detail__subtle recipe-detail__tax-footnote">{tUi('taxExplanation')}</p>
+                                                        <p className="recipe-detail__subtle recipe-detail__tax-footnote">{tUi('taxExplanation')}{extraCosts.length > 0 && ' 追加費用は税込で加算します。'}</p>
 
                                                         {/* Profit Calculator for Bread */}
                                                         {(() => {
@@ -4725,7 +4716,7 @@ export const RecipeDetail = ({
                                                         );
                                                     })()}
                                                     <div className="cost-summary">
-                                                        <span className="cost-summary__label">{tUi('totalCost')}:</span>
+                                                        <span className="cost-summary__label">{extraCosts.length ? '材料原価（税込）' : tUi('totalCost')}:</span>
                                                         <span className="cost-summary__value">
                                                             ¥{Math.round(normalCostTotalForDisplay).toLocaleString()}
                                                         </span>
@@ -4736,13 +4727,13 @@ export const RecipeDetail = ({
 
                                         <div className="screen-only no-print">
                                             <div className="cost-summary">
-                                                <span className="cost-summary__label">{tUi('totalCost')}:</span>
+                                                <span className="cost-summary__label">{extraCosts.length ? '材料原価（税込）' : tUi('totalCost')}:</span>
                                                 <span className="cost-summary__value">
                                                     ¥{Math.round(normalCostTotalForDisplay).toLocaleString()}
                                                 </span>
                                             </div>
                                         </div>
-                                        <p className="recipe-detail__subtle recipe-detail__tax-footnote">{tUi('taxExplanation')}</p>
+                                        <p className="recipe-detail__subtle recipe-detail__tax-footnote">{tUi('taxExplanation')}{extraCosts.length > 0 && ' 追加費用は税込で加算します。'}</p>
 
                                         {(() => {
                                             const totalWeightLikeGrams = normalQuantitySummary
@@ -5496,10 +5487,16 @@ export const RecipeDetail = ({
                             })
                         )}
                         <div className="cost-summary">
-                            <span className="cost-summary__label">{tUi('totalCost')}:</span>
+                            <span className="cost-summary__label">{extraCosts.length ? '材料原価（税込）' : tUi('totalCost')}:</span>
                             <span className="cost-summary__value">¥{printCostTotalDisplay}</span>
                         </div>
-                        <p className="recipe-detail__subtle recipe-detail__tax-footnote">{tUi('taxExplanation')}</p>
+                        <p className="recipe-detail__subtle recipe-detail__tax-footnote">{tUi('taxExplanation')}{extraCosts.length > 0 && ' 追加費用は税込で加算します。'}</p>
+                        {selectedCosts.length > 0 && (
+                            <ExtraCostSummary rows={selectedCosts} costs={calculateCosts({
+                                materials: displayRecipe.type === 'bread' ? breadPrintContext?.totalTaxIncluded ?? 0 : normalPrintTotal,
+                                rows: selectedCosts, servings: parseFloat(calcServings),
+                            })} />
+                        )}
                     </section>
                     <section className="detail-section">
                         <h2>{tUi('instructions')}</h2>

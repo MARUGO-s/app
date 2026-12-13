@@ -1,3 +1,4 @@
+import { normalizeExtraCosts } from '../utils/extraCosts.js';
 import { supabase } from '../supabase'
 import { normalizeIngredientKey } from '../utils/normalizeIngredientKey.js';
 
@@ -1571,6 +1572,8 @@ const toDbFormat = (recipe) => {
         _meta: true,
         type: recipe.type || 'normal'
     };
+    const extraCosts = normalizeExtraCosts(recipe.extraCosts);
+    if (extraCosts.length) metaItem.extraCosts = extraCosts;
     const rawYieldRate = Number(recipe?.yieldRate);
     if (Number.isFinite(rawYieldRate) && rawYieldRate > 0) {
         metaItem.yieldRate = rawYieldRate;
@@ -1763,6 +1766,7 @@ const fromDbFormat = (recipe) => {
         ingredientGroups,
         stepGroups,
         yieldRate,
+        extraCosts: normalizeExtraCosts((hasPackedMetaInIngredients ? rawIngs[0] : recipe.ingredients_meta)?.extraCosts),
         ingredients: cleanIngredients,
         steps: stepsWithIds.length > 0 && typeof stepsWithIds[0] === 'object' ? stepsWithIds : recipe.steps, // Return objects if grouped
         tags: normalizedTags,
