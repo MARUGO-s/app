@@ -83,3 +83,29 @@ test('empty form rows are skipped, and seasonings stay outside the flour total',
     assert.deepEqual(form.flours.map(item => item.name), flours);
     assert.deepEqual(form.breadIngredients.map(item => item.name), other);
 });
+
+import { normalizeBreadFlours } from '../src/utils/breadFlour.js';
+import { breadSections, moveBreadItem } from '../src/utils/breadSections.js';
+
+test('日清製粉のアルファフラワーは取り込み時に粉へ分類し、粉乳は除く', () => {
+    for (const name of ['日清製粉 アルファフラワーZ', '日清製粉　アルファフラワー', 'アルファフラワー Ｚ', '日清製粉 ｱﾙﾌｧﾌﾗﾜｰZ']) {
+        const input = { ...recipe, ingredients: [...recipe.ingredients, { group: '本捏ね', name, quantity: 27, unit: 'g' }] };
+        const saved = mapImportedRecipeToSavePayload(input, { importOptions: { mode: 'pdf', recipeType: 'bread' } });
+        assert.equal(saved.flours.at(-1).name, name);
+        assert.equal(saved.breadIngredients.at(-1).name, '脱脂粉乳');
+    }
+});
+
+test('取り込み済みのアルファフラワーを重複なく粉に含め、原価・分類の手動変更を維持する', () => {
+    const alpha = { name: '日清製粉 アルファフラワーZ', group: '本捏ね', quantity: 27, cost: 24.3 };
+    const legacy = { type: 'bread', flours: [{ group: '中種', quantity: 1080 }, { group: '本捏ね', quantity: 693 }],
+        breadIngredients: [alpha, { name: '粉糖', quantity: 20, group: '本捏ね' }] };
+    const corrected = normalizeBreadFlours(legacy);
+    assert.deepEqual(breadSections(corrected).map(s => s.flourWeight), [1080, 720]);
+    assert.equal(corrected.flours.at(-1), alpha);
+    assert.equal(corrected.breadIngredients.length, 1);
+    assert.equal(legacy.breadIngredients.length, 2);
+    assert.equal(normalizeBreadFlours(corrected), corrected);
+    const manual = moveBreadItem(corrected, 'flours', 2);
+    assert.equal(normalizeBreadFlours(manual), manual);
+});

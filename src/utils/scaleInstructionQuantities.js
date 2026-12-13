@@ -28,42 +28,132 @@ export const amountInBaseUnit = (amount, unit) => {
     return factor ? { value: amount * factor, kind: ['g', 'kg', 'mg'].includes(key) ? 'weight' : 'volume' } : null;
 };
 
-// A check is only claimed for explicit ingredient totals or explicit splits.
-// Repeated mentions and partial additions must never be summed as a recipe total.
-export function verifyInstructionQuantities(texts, ingredients, multiplier) {
+// Ingredient and instruction groups have independent IDs, even for the same stage.
+const compact = value => String(value ?? '').normalize('NFKC').replace(/\s+/g, '');
+const groupName = (item, groups) => {
+    const name = item?.group || item?.groupName || (item?.groupId != null && groups?.find(g => g?.id === item.groupId)?.name) || '';
+    return ['Main', '材料', '作り方'].includes(name) ? '' : compact(name);
+};
+
+function ingredientFor(prefix, stage, rows) {
+    // A recipe title may have been prefixed to just one of the two headings.
+    let candidates = rows.filter(row => !stage || !row.stage || row.stage === stage ||
+        stage.endsWith('/' + row.stage) || row.stage.endsWith('/' + stage));
+    const direct = candidates.filter(row => prefix.endsWith(row.name));
+    if (direct.length) {
+        const longest = Math.max(...direct.map(row => row.name.length));
+        candidates = direct.filter(row => row.name.length === longest);
+    } else if (stage && /(?:^|[、,とにへ])砂糖$/.test(prefix)) {
+        candidates = candidates.filter(row => row.name === 'グラニュー糖');
+    } else if (stage && /(?:^|[、,とにへ])水$/.test(prefix)) {
+        candidates = candidates.filter(row => /^(?:.+用の水|水\(.+用\))$/.test(row.name));
+    } else {
+        return null;
+    }
+    if (stage && candidates.some(row => row.stage === stage)) {
+        candidates = candidates.filter(row => row.stage === stage);
+    }
+    return candidates.length === 1 ? candidates[0] : null;
+}
+
+// Only explicit per-addition weights are multiplied. A total such as
+// 「卵黄432gを3回に分ける」 is already the full amount.
+function additionCount(sentence, token) {
+    const after = sentence.slice(token.index + token[0].length);
+    const direct = after.match(/^(?:ずつ[、,]?|[×x*])(\d+)回/);
+    if (direct) return Number(direct[1]);
+    // The shared count also applies to the first item of 「砂糖132gと卵黄72gを1回分とし…」.
+    const shared = after.match(/^(?:と[^、,。を]{1,30})?を1回分とし[^。]{0,48}?(\d+)回に分け/);
+    return shared ? Number(shared[1]) : 1;
+}
+
+const formatAmount = n => String(Number(n.toFixed(4)));
+
+export function verifyInstructionQuantities(steps, ingredients, multiplier = 1, groups = {}) {
     const issues = [];
+    const breakdowns = [];
     let checked = 0;
-    let unverified = 0;
-    const rows = ingredients.filter(row => row && typeof row === 'object');
-    for (const text of texts) {
+    const unchecked = [];
+    const rows = ingredients.filter(item => item?.name).map(item => ({
+        item, name: compact(item.name), stage: groupName(item, groups.ingredientGroups),
+    })).filter(row => row.name);
+    const additions = new Map();
+
+    for (const [index, step] of steps.entries()) {
+        const text = typeof step === 'string' ? step : step?.text;
         if (typeof text !== 'string') continue;
-        for (const sentence of text.split(/[。！？!?\n]/)) {
+        const stage = groupName(step, groups.stepGroups);
+        for (const sentence of text.split(/[。！？!?\n]/).map(compact)) {
             const tokens = [...sentence.matchAll(QUANTITY)];
             if (!tokens.length || auxiliaryWater.test(sentence)) continue;
-            const split = sentence.match(/([\d.]+)\s*gを([\d.]+)\s*gと([\d.]+)\s*gに分け/);
+            const split = sentence.match(/([\d.]+)gを([\d.]+)gと([\d.]+)gに分け/);
             if (split) {
                 checked++;
                 if (Math.abs(Number(split[1]) - Number(split[2]) - Number(split[3])) > 0.11) {
-                    issues.push(`分割量が一致しません: ${split[1]}g ≠ ${split[2]}g + ${split[3]}g`);
+                    issues.push('分割量が一致しません: ' + split[1] + 'g ≠ ' + split[2] + 'g + ' + split[3] + 'g');
                 }
             }
             for (const token of tokens) {
-                const [raw, number, separator, , , unit] = token;
+                const [, number, separator, , , unit] = token;
                 const prefix = sentence.slice(0, token.index);
-                const matches = rows.filter(row => row.name && prefix.endsWith(String(row.name)));
-                const row = matches.sort((a, b) => b.name.length - a.name.length)[0];
-                // "remaining water" or per-piece weights are not ingredient totals.
-                if (!row || separator || /残り|一部|各生地|ずつ|あたり/.test(prefix)) { unverified++; continue; }
-                const expected = amountInBaseUnit(Number(row.quantity) * multiplier, row.unit || 'g');
-                const actual = amountInBaseUnit(toNumber(number), unit);
-                if (!expected || !actual || expected.kind !== actual.kind) { unverified++; continue; }
-                checked++;
-                const tolerance = amountInBaseUnit(0.11, unit).value;
-                if (Math.abs(expected.value - actual.value) > tolerance) {
-                    issues.push(`${row.name}: 作り方 ${raw} と材料表 ${Math.round(Number(row.quantity) * multiplier * 10) / 10}${row.unit || 'g'} が一致しません（分割使用の場合は要確認）`);
+                const source = '手順' + (index + 1) + '　' + token[0];
+                const row = ingredientFor(prefix, stage, rows);
+                const count = additionCount(sentence, token);
+                if (!row || separator || /各生地|ずつ|あたり/.test(prefix) ||
+                    (count === 1 && /残り|一部/.test(prefix)) || !Number.isSafeInteger(count) || count < 1) {
+                    unchecked.push(source);
+                    continue;
                 }
+                const quantity = compact(row.item.quantity).replace(/,/g, '');
+                const expected = amountInBaseUnit(Number(quantity) * multiplier, row.item.unit || 'g');
+                const actual = amountInBaseUnit(toNumber(number), unit);
+                if (!quantity || !Number.isFinite(expected?.value) || !actual || expected.kind !== actual.kind) {
+                    unchecked.push(source);
+                    continue;
+                }
+                const key = JSON.stringify([stage, row.stage, row.name]);
+                if (!additions.has(key)) additions.set(key, { row, stage, expected, parts: [] });
+                additions.get(key).parts.push({
+                    source, count, value: actual.value * count, unit,
+                    isTotal: /(?:合計|全量|計)$/.test(prefix) || /^を(?:用意|計量|確認)/.test(sentence.slice(token.index + token[0].length)),
+                    label: token[0] + (count > 1 ? ' × ' + count + '回' : ''),
+                });
             }
         }
     }
-    return { checked, unverified, issues };
+
+    for (const { row, stage, expected, parts } of additions.values()) {
+        const name = [stage.split('/').at(-1), row.item.name].filter(Boolean).join('の');
+        const unit = row.item.unit || 'g';
+        const factor = amountInBaseUnit(1, unit).value;
+        const compare = entries => {
+            checked++;
+            const total = entries.reduce((sum, part) => sum + part.value, 0);
+            const tolerance = entries.reduce((sum, part) =>
+                sum + amountInBaseUnit(0.05 * part.count, part.unit).value, 0);
+            const formula = entries.map(part => part.label).join(' ＋ ');
+            const combined = entries.some(part => part.count > 1);
+            const detail = formula + (combined ? ' ＝ ' + formatAmount(total / factor) + unit : '');
+            if (Math.abs(expected.value - total) > Math.max(0.11, tolerance) + 1e-8) {
+                issues.push(name + 'の分量が一致しません（作り方 ' + detail + '、材料表 ' + formatAmount(expected.value / factor) + unit + '）');
+            } else if (combined) {
+                breakdowns.push(name + '　' + detail + '（材料表と一致）');
+            }
+        };
+        const repeat = parts.findIndex(part => part.count > 1);
+        if (repeat < 0) {
+            // Mentions such as "塩12gを確認" do not imply another addition.
+            for (const part of parts) compare([part]);
+        } else if (repeat === parts.length - 1 && parts.length <= 2) {
+            if (repeat === 1 && parts[0].isTotal) {
+                compare([parts[0]]);
+                compare([parts[1]]);
+            } else {
+                compare(parts);
+            }
+        } else {
+            unchecked.push(...parts.map(part => part.source));
+        }
+    }
+    return { checked, unverified: unchecked.length, unchecked, issues, breakdowns };
 }

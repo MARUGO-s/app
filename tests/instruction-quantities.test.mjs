@@ -36,3 +36,65 @@ test('converts compatible units and never claims ambiguous quantities are verifi
     assert.equal(result.checked, 0);
     assert.equal(result.unverified, 2);
 });
+
+const stepGroups = [{ id: 's1', name: 'パン ／ 前日の中種' }, { id: 's2', name: 'パン ／ 当日の本捏ね' }];
+const ingredientGroups = [{ id: 'i1', name: '前日の中種' }, { id: 'i2', name: '当日の本捏ね' }];
+const doughRows = [
+    { groupId: 'i1', name: '卵黄', quantity: '108', unit: 'g' },
+    { groupId: 'i2', name: '卵黄', quantity: '432', unit: 'g' },
+    { groupId: 'i2', name: 'グラニュー糖', quantity: '396', unit: 'g' },
+    { groupId: 'i2', name: '本捏ね用の水', quantity: '72', unit: 'g' },
+];
+const doughSteps = [
+    { groupId: 's1', text: '卵黄108gを加える。' },
+    { groupId: 's2', text: '粉2種と金サフを混ぜ、中種、水72 g、ヴェッキオ、卵黄216 gを低速で合わせる。' },
+    { groupId: 's2', text: '砂糖132 gと卵黄72 gを1回分とし、まとまりを確認しながら3回に分けて加える。' },
+];
+test('同じ材料の工程名を照合し、一回分に回数を掛けて最初の投入量に加える', () => {
+    for (const factor of [1, 2, 0.5, 1.333]) {
+        const steps = doughSteps.map(step => ({ ...step, text: scale(step.text, factor) }));
+        const result = verify(steps, doughRows, factor, { stepGroups, ingredientGroups });
+        assert.equal(result.checked, 4);
+        assert.equal(result.unverified, 0);
+        assert.deepEqual(result.issues, []);
+        assert.equal(result.breakdowns.length, 2);
+        if (factor === 1) {
+            assert.match(result.breakdowns.join(' '), /当日の本捏ねの卵黄.*216g.*72g × 3回.*432g/);
+            assert.match(result.breakdowns.join(' '), /グラニュー糖.*132g × 3回.*396g/);
+        }
+    }
+});
+test('分割の合計が本捏ねの材料表と違う場合は本捏ねに警告する', () => {
+    const steps = doughSteps.map(s => ({ ...s, text: s.text.replace('卵黄72', '卵黄70') }));
+    const result = verify(steps, doughRows, 1, { stepGroups, ingredientGroups });
+    assert.equal(result.issues.length, 1);
+    assert.match(result.issues[0], /本捏ねの卵黄.*426g.*432g/);
+    assert.doesNotMatch(result.issues[0], /108g/);
+});
+test('同名の材料の工程が特定できないときは先頭の材料と比較しない', () => {
+    const result = verify(['卵黄216gを入れる。'], doughRows, 1, { ingredientGroups });
+    assert.equal(result.unverified, 1);
+    assert.equal(result.checked, 0);
+    assert.deepEqual(result.issues, []);
+});
+test('１回量と分割前の総量を区別する', () => {
+    const rows = [{ name: '卵黄', quantity: 432 }];
+    for (const steps of [['卵黄432gを３回に分けて加える。'], ['卵黄216gを入れる。', '卵黄７２ｇずつ３回加える。']]) {
+        const result = verify(steps, rows, 1);
+        assert.equal(result.checked, 1);
+        assert.deepEqual(result.issues, []);
+    }
+});
+
+test('準備した総量とその分割投入を二重に数えない', () => {
+    const result = verify(['砂糖396gを用意する。', '砂糖132gずつ3回加える。'], [{ name: '砂糖', quantity: 396 }], 1);
+    assert.deepEqual(result.issues, []);
+    assert.match(result.breakdowns[0], /132g × 3回 ＝ 396g/);
+});
+
+test('調整水の範囲、分割重量、焼成後の重量は照合外の手順番号と量を表示する', () => {
+    const result = verify(['調整水を5〜10gずつ追加。', '45gに分割。', '冷却後の目標は39.2〜40.5g。'], [], 1);
+    assert.deepEqual(result.issues, []);
+    assert.equal(result.unverified, 3);
+    assert.match(result.unchecked[1], /手順2.*45g/);
+});

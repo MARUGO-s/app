@@ -40,6 +40,9 @@ export function moveBreadItem(recipe, field, index) {
     const source = recipe[field];
     if (!source?.[index]) return recipe;
     const destination = field === 'flours' ? 'breadIngredients' : 'flours';
+    const item = destination === 'breadIngredients' || source[index].excludeFromFlour
+        ? { ...source[index], excludeFromFlour: destination === 'breadIngredients' }
+        : source[index];
     // Legacy imports may rely on the first flour of each stage for ordering.
     const ingredientGroups = [...(recipe.ingredientGroups || [])];
     for (const { group } of breadSections(recipe)) {
@@ -51,7 +54,7 @@ export function moveBreadItem(recipe, field, index) {
         ...recipe,
         ingredientGroups,
         [field]: source.filter((_, i) => i !== index),
-        [destination]: [...(recipe[destination] || []), source[index]],
+        [destination]: [...(recipe[destination] || []), item],
     };
 }
 
