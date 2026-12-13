@@ -2414,24 +2414,27 @@ export const RecipeDetail = ({
         instructionMultiplier,
         { stepGroups: displayRecipe.stepGroups, ingredientGroups: displayRecipe.ingredientGroups }
     );
+    const hasQuantityIssues = instructionCheck.issues.length > 0;
     const renderInstructionCheck = () => (
-        <div role="status" className={`instruction-check${instructionCheck.issues.length ? ' instruction-check--warning' : ''}`}>
+        <div key={displayRecipe.id} role="status" className={`instruction-check${hasQuantityIssues ? ' instruction-check--warning' : ''}`}>
             <details style={{ marginBottom: '0.5rem' }}>
                 <summary>作り方からの時間計算：{formatRecommendedRecipeTime(automaticTimeEstimate)}</summary>
                 <ul>{automaticTimeEstimate.entries.map((entry, index) => <li key={index}>手順{entry.step}：{entry.token}（{entry.estimated ? '推定' : '記載値'}）</li>)}</ul>
                 {automaticTimeEstimate.unknown.map(entry => <div key={entry.step}>手順{entry.step}：{entry.reason}</div>)}
                 <div>途中の確認時刻は加算しません。未記載のパン工程は仮の目安で補います。同時進行など未解決の工程がある場合は算出分として表示します。手入力の時間を優先します。</div>
             </details>
-            <strong>分量検算 {instructionCheck.checked}件照合・{instructionCheck.issues.length}件要確認</strong>
-            {instructionCheck.breakdowns.map((detail, index) => <div key={index}>{detail}</div>)}
-            {instructionCheck.unverified > 0 && (
-                <details>
-                    <summary>材料表と自動照合しなかった分量（{instructionCheck.unverified}件）</summary>
-                    <ul>{instructionCheck.unchecked.map((text, index) => <li key={index}>{text}</li>)}</ul>
-                </details>
-            )}
-            <div>重量・容量のみ倍率を反映。温度・時間・個数・作業用の水は据え置き。分割量は丸めにより端数差が出る場合があります。</div>
-            {instructionCheck.issues.length > 0 && <ul>{instructionCheck.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
+            <details open={hasQuantityIssues}>
+                <summary><strong>分量検算 {instructionCheck.checked}件照合・{instructionCheck.issues.length}件要確認</strong></summary>
+                {hasQuantityIssues && <ul>{instructionCheck.issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
+                {instructionCheck.breakdowns.map((detail, index) => <div key={index}>{detail}</div>)}
+                {instructionCheck.unverified > 0 && (
+                    <details>
+                        <summary>材料表と自動照合しなかった分量（{instructionCheck.unverified}件）</summary>
+                        <ul>{instructionCheck.unchecked.map((text, index) => <li key={index}>{text}</li>)}</ul>
+                    </details>
+                )}
+                <div>重量・容量のみ倍率を反映。温度・時間・個数・作業用の水は据え置き。分割量は丸めにより端数差が出る場合があります。</div>
+            </details>
         </div>
     );
 
