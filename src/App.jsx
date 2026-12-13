@@ -30,7 +30,7 @@ import RequestLogs from './components/RequestLogs';
 import { supabase } from './supabase';
 import { recipeService } from './services/recipeService';
 import { formatDisplayId } from './utils/formatUtils';
-import { applyImportedRecipeType } from './utils/importRecipeType';
+import { applyImportedRecipeType, getImportTypeMode } from './utils/importRecipeType';
 import { mapImportedRecipeToSavePayload } from './utils/importedRecipeMapper';
 import { userService } from './services/userService';
 import { featureFlagService } from './services/featureFlagService';
@@ -1126,9 +1126,7 @@ function AppContent() {
   }, [currentView, selectedRecipeId]);
 
   const handleImportRecipe = (recipeData, sourceUrl = '', importOptions = {}) => {
-    const importTypeMode = importOptions?.mode === 'image' || importOptions?.mode === 'pdf'
-      ? (importOptions?.recipeType === 'bread' ? 'bread' : 'normal')
-      : 'auto';
+    const importTypeMode = getImportTypeMode(importOptions);
     const typedRecipeData = applyImportedRecipeType(recipeData, importTypeMode);
 
     // Force RecipeForm remount even when importing multiple times in the same "create" view.

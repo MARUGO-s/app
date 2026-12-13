@@ -4152,7 +4152,7 @@ export const RecipeDetail = ({
                                                                                         <input type="radio" name="baseItem" className="base-item-radio" checked={baseItem === `flour-${i}`} onChange={() => setBaseItem(`flour-${i}`)} />
                                                                                         <span className="base-item-label">基準</span>
                                                                                     </label>
-                                                                                    <span>{renderText(item.name, originalItem?.name)}</span>
+                                                                                    <span>{item.group && <small>{item.group} ／ </small>}{renderText(item.name, originalItem?.name)}</span>
                                                                                 </div>
                                                                             </td>
                                                                             <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
@@ -4209,7 +4209,7 @@ export const RecipeDetail = ({
                                                                                         <input type="radio" name="baseItem" className="base-item-radio" checked={baseItem === `other-${i}`} onChange={() => setBaseItem(`other-${i}`)} />
                                                                                         <span className="base-item-label">基準</span>
                                                                                     </label>
-                                                                                    <span>{renderText(item.name, originalItem?.name)}</span>
+                                                                                    <span>{item.group && <small>{item.group} ／ </small>}{renderText(item.name, originalItem?.name)}</span>
                                                                                 </div>
                                                                             </td>
                                                                             <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
@@ -5057,7 +5057,7 @@ export const RecipeDetail = ({
                                                                 }
                                                             }}
                                                         >
-                                                            <td>{item.name}</td>
+                                                            <td>{item.group && <small>{item.group} ／ </small>}{item.name}</td>
                                                             <td style={{ textAlign: 'right' }}>{qty}g</td>
                                                         </tr>
                                                     );
@@ -5092,7 +5092,7 @@ export const RecipeDetail = ({
                                                                 }
                                                             }}
                                                         >
-                                                            <td>{item.name}</td>
+                                                            <td>{item.group && <small>{item.group} ／ </small>}{item.name}</td>
                                                             <td style={{ textAlign: 'right' }}>{qty}g</td>
                                                         </tr>
                                                     );
@@ -5361,7 +5361,7 @@ export const RecipeDetail = ({
                                                 const originalQty = targetTotal ? '' : originalItem.quantity;
                                                 return (
                                                     <tr key={`print-flour-${idx}`}>
-                                                        <td>{renderPrintText(item.name, originalItem.name)}</td>
+                                                        <td>{item.group && <small>{item.group} ／ </small>}{renderPrintText(item.name, originalItem.name)}</td>
                                                         <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
                                                             {renderPrintText(displayQty, originalQty)}
                                                         </td>
@@ -5397,7 +5397,7 @@ export const RecipeDetail = ({
                                                 const originalQty = targetTotal ? '' : originalItem.quantity;
                                                 return (
                                                     <tr key={`print-others-${idx}`}>
-                                                        <td>{renderPrintText(item.name, originalItem.name)}</td>
+                                                        <td>{item.group && <small>{item.group} ／ </small>}{renderPrintText(item.name, originalItem.name)}</td>
                                                         <td style={{ textAlign: 'right', fontWeight: 'bold' }}>
                                                             {renderPrintText(displayQty, originalQty)}
                                                         </td>

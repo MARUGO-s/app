@@ -28,6 +28,7 @@ export const ImportModal = ({ onClose, onImport, onImportBatch, initialMode = 'u
     const [pdfMergeCategory, setPdfMergeCategory] = useState('');
     const [importAsBreadPdf, setImportAsBreadPdf] = useState(false);
     const [importAsBread, setImportAsBread] = useState(false);
+    const pdfImportOptions = { mode: 'pdf', recipeType: importAsBreadPdf ? 'bread' : 'normal' };
     // Image analysis engine preference. This is only a hint; the server may still fall back.
     // engine値は互換維持のため旧名のまま（groq系の名前でも Vision は OpenAI gpt-5.4-nano を使う）。
     // - groq: OpenAI (Vision) first. If it fails and Azure OCR is configured, do OCR -> Groq (Text).
@@ -570,11 +571,10 @@ export const ImportModal = ({ onClose, onImport, onImportBatch, initialMode = 'u
             return;
         }
         const idx = selectedIndexes[0];
-        const importOptions = { mode: 'pdf', recipeType: importAsBreadPdf ? 'bread' : 'normal' };
         const finalRecipe = normalizeImportedRecipe(pdfRecipes[idx]);
         finalRecipe.category = pdfCategories[idx] || normalizeRecipeCategory(pdfRecipes[idx]?.category, pdfRecipes[idx]);
         finalRecipe.dishName = String(pdfRecipes[idx]?.dishName || '').trim();
-        onImport(finalRecipe, `pdf:${pdfFile?.name || ''}`, importOptions);
+        onImport(finalRecipe, `pdf:${pdfFile?.name || ''}`, pdfImportOptions);
         onClose();
     };
 
@@ -623,11 +623,9 @@ export const ImportModal = ({ onClose, onImport, onImportBatch, initialMode = 'u
             setError('統合後のレシピ名を入力してください');
             return;
         }
-        // 統合は常に通常レシピ（パン用分割は行わない）
-        const importOptions = { mode: 'pdf', recipeType: 'normal' };
 
         if (toForm || !onImportBatch) {
-            onImport(normalizeImportedRecipe(merged), `pdf:${pdfFile?.name || ''}`, importOptions);
+            onImport(normalizeImportedRecipe(merged), `pdf:${pdfFile?.name || ''}`, pdfImportOptions);
             onClose();
             return;
         }
@@ -635,7 +633,7 @@ export const ImportModal = ({ onClose, onImport, onImportBatch, initialMode = 'u
         setIsLoading(true);
         setError(null);
         try {
-            await onImportBatch([merged], importOptions, `pdf:${pdfFile?.name || ''}`);
+            await onImportBatch([merged], pdfImportOptions, `pdf:${pdfFile?.name || ''}`);
             onClose();
         } catch (err) {
             console.error(err);
@@ -662,7 +660,6 @@ export const ImportModal = ({ onClose, onImport, onImportBatch, initialMode = 'u
         setIsLoading(true);
         setError(null);
         try {
-            const importOptions = { mode: 'pdf', recipeType: importAsBreadPdf ? 'bread' : 'normal' };
             const selectedIndexes = pdfRecipes.map((_, i) => i).filter((i) => pdfSelected.has(i));
             const normalized = selectedIndexes.map((i) => {
                 const rec = normalizeImportedRecipe(pdfRecipes[i]);
@@ -670,7 +667,7 @@ export const ImportModal = ({ onClose, onImport, onImportBatch, initialMode = 'u
                 rec.dishName = String(pdfRecipes[i]?.dishName || '').trim();
                 return rec;
             });
-            await onImportBatch(normalized, importOptions, `pdf:${pdfFile?.name || ''}`);
+            await onImportBatch(normalized, pdfImportOptions, `pdf:${pdfFile?.name || ''}`);
             onClose();
         } catch (err) {
             console.error(err);
@@ -1020,7 +1017,7 @@ export const ImportModal = ({ onClose, onImport, onImportBatch, initialMode = 'u
                     <>
                         <p style={{ fontSize: '0.9rem', color: '#555', marginBottom: '12px' }}>
                             {pdfFile?.name && <span>ファイル: {pdfFile.name}<br /></span>}
-                            {pdfRecipes.length}件を検出しました。登録方法を選び、登録するレシピにチェックを入れてください。
+                            {pdfRecipes.length}件を検出しました。取り込み先は「{importAsBreadPdf ? 'パン用' : '通常'}」です。登録方法とレシピを選んでください。
                         </p>
                         <div className="pdf-register-mode">
                             <div className="pdf-register-mode-title">登録方法</div>

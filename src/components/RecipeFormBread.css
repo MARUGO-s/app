@@ -113,6 +113,12 @@
     grid-column: auto;
 }
 
+.form-ingredient-row--bread > .bread-ingredient-group {
+    grid-column: 2 / -1;
+    font-size: 0.78rem;
+    color: inherit;
+}
+
 /* Desktop refinements (optional, primarily just slightly looser spacing) */
 @media (min-width: 1200px) {
 
