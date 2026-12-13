@@ -74,11 +74,12 @@ test('bread quantities use grams and milliliters for abbreviated and embedded un
 });
 
 test('empty form rows are skipped, and seasonings stay outside the flour total', () => {
-    const names = ['強力粉', 'フランス粉', 'カレー粉', '山椒粉', '胡椒粉', 'フライ粉'];
+    const flours = ['強力粉', 'フランス粉', 'イーグル粉', 'オーション粉', '地粉', 'フランスパン専用粉'];
+    const other = ['カレー粉', '山椒粉', '胡椒粉', 'フライ粉'];
     const form = switchToBread({ ingredients: [
         { name: ' ', quantity: '', unit: 'g' },
-        ...names.map(name => ({ name, quantity: '10', unit: 'g' })),
+        ...[...flours, ...other].map(name => ({ name, quantity: '10', unit: 'g' })),
     ] });
-    assert.deepEqual(form.flours.map(item => item.name), names.slice(0, 2));
-    assert.deepEqual(form.breadIngredients.map(item => item.name), names.slice(2));
+    assert.deepEqual(form.flours.map(item => item.name), flours);
+    assert.deepEqual(form.breadIngredients.map(item => item.name), other);
 });
