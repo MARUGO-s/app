@@ -1,15 +1,63 @@
-import { parseNumericInput } from './normalizeNumericInput.js';
+import { toHalfWidthNumericString } from './normalizeNumericInput.js';
+import { amountInBaseUnit } from './scaleInstructionQuantities.js';
+
+// パンの総重量と同じく、容量は 1 ml ≈ 1 g。個数・空欄・「全量」は換算しない。
+export function breadGrams(item) {
+    const value = toHalfWidthNumericString(item.quantity).trim();
+    if (!/^(?:\d+\.?\d*|\.\d+)$/.test(value)) return null;
+    const amount = amountInBaseUnit(Number(value), item.unit || 'g');
+    return Number.isFinite(amount?.value) ? amount.value : null;
+}
+
+export function scaledBreadReference(reference, scale) {
+    return scale !== 1 && reference?.startsWith('全量') ? '全量' : reference;
+}
+
+export function bakersPercent(grams, basis) {
+    if (!Number.isFinite(grams) || !(basis > 0)) return '—';
+    const ratio = grams / basis * 100;
+    if (ratio > 0 && ratio < 0.01) return '<0.01%';
+    return Number(ratio.toFixed(2)) + '%';
+}
 
 function flourWeight(rows) {
-    return rows.reduce((sum, { item, field }) => {
-        if (field !== 'flours') return sum;
-        return sum + (parseNumericInput(item.quantity) || 0);
-    }, 0);
+    return rows.reduce((sum, row) => row.field === 'flours' ? sum + (breadGrams(row.item) ?? 0) : sum, 0);
+}
+
+// A recipe without stages already has separate flour and ingredient sections.
+export function breadParts(section, totalFlour, wholeRecipe) {
+    if (!section.title) {
+        return [{ field: section.key === 'flourGroup' ? 'flours' : 'breadIngredients', rows: section.rows, basis: totalFlour }];
+    }
+    const basis = wholeRecipe ? totalFlour : section.flourWeight;
+    return [
+        { field: 'flours', title: '粉', basis },
+        { field: 'breadIngredients', title: 'その他の材料', basis },
+    ].map(part => ({ ...part, rows: section.rows.filter(row => row.field === part.field) }));
+}
+
+export function moveBreadItem(recipe, field, index) {
+    const source = recipe[field];
+    if (!source?.[index]) return recipe;
+    const destination = field === 'flours' ? 'breadIngredients' : 'flours';
+    // Legacy imports may rely on the first flour of each stage for ordering.
+    const ingredientGroups = [...(recipe.ingredientGroups || [])];
+    for (const { group } of breadSections(recipe)) {
+        if (group && !ingredientGroups.some(entry => entry.name === group)) {
+            ingredientGroups.push({ id: crypto.randomUUID(), name: group });
+        }
+    }
+    return {
+        ...recipe,
+        ingredientGroups,
+        [field]: source.filter((_, i) => i !== index),
+        [destination]: [...(recipe[destination] || []), source[index]],
+    };
 }
 
 // Keep the original array indices for editing, pricing, scaling and preview checkboxes.
 export function breadSections({ flours = [], breadIngredients = [], ingredientGroups = [], steps = [] }) {
-    const groups = new Map((ingredientGroups || []).map(group => [group.id, group.name]));
+    const groups = new Map((ingredientGroups || []).filter(group => group?.id != null).map(group => [group.id, group.name]));
     const byName = new Map();
     const flourRows = [];
     const otherRows = [];

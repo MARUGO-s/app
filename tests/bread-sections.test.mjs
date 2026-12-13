@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { breadSections } from '../src/utils/breadSections.js';
+import { breadSections, breadParts, breadGrams, bakersPercent, moveBreadItem, scaledBreadReference } from '../src/utils/breadSections.js';
 
 test('工程ごとに粉と他の材料を並べ、同じ材料の分量と編集用インデックスを分ける', () => {
     const starter = 'パン ／ 前日の中種';
@@ -58,4 +58,54 @@ test('工程なしでは従来の粉とその他材料の区分を維持する',
         assert.deepEqual(sections.map(s => s.key), ['flourGroup', 'otherIngredients']);
         assert.deepEqual(sections.map(s => s.flourWeight), [500, 0]);
     }
+});
+
+test('工程内の粉を100%とし、全体基準にも切り替えられる', () => {
+    const recipe = {
+        flours: [
+            { group: '中種', quantity: '1,080' },
+            { group: '本捏ね', quantity: '693' },
+            { group: '本捏ね', quantity: '27' },
+        ],
+        breadIngredients: [
+            { group: '中種', name: '水', quantity: 486 },
+            { group: '中種', name: '卵黄', quantity: 108 },
+            { group: '本捏ね', name: '中種', quantity: '全量（約1,986.3）' },
+            { group: '本捏ね', name: '水', quantity: 72 },
+        ],
+    };
+    const [starter, dough] = breadSections(recipe);
+    const ratios = (section, whole) => breadParts(section, 1800, whole).map(part =>
+        part.rows.map(row => bakersPercent(breadGrams(row.item), part.basis)));
+    assert.deepEqual(ratios(starter, false), [['100%'], ['45%', '10%']]);
+    assert.deepEqual(ratios(starter, true), [['60%'], ['27%', '6%']]);
+    assert.deepEqual(ratios(dough, false), [['96.25%', '3.75%'], ['—', '10%']]);
+    assert.deepEqual(ratios(dough, true), [['38.5%', '1.5%'], ['—', '4%']]);
+    assert.equal(scaledBreadReference(dough.rows[2].reference, 2), '全量');
+});
+
+test('分類変更は対象行の工程・原価・数量を保ち、粉の集計を更新する', () => {
+    const recipe = {
+        flours: [{ group: '中種', quantity: 1080 }, { group: '本捏ね', quantity: 693 }],
+        breadIngredients: [{ group: '本捏ね', name: '追加粉', quantity: 27, cost: 24.3 }],
+    };
+    const moved = moveBreadItem(recipe, 'breadIngredients', 0);
+    assert.equal(moved.flours[2], recipe.breadIngredients[0]);
+    assert.equal(moved.breadIngredients.length, 0);
+    assert.deepEqual(breadSections(moved).map(s => s.flourWeight), [1080, 720]);
+    const noFlour = breadSections(moveBreadItem(moved, 'flours', 0));
+    assert.deepEqual(noFlour.map(s => s.title), ['中種', '本捏ね']);
+    assert.equal(bakersPercent(20, noFlour[0].flourWeight), '—');
+    assert.equal(recipe.flours.length, 2);
+});
+
+test('工程なしは共通の粉量を使い、重量と容量の単位をそろえ、個数や空欄には配合率を出さない', () => {
+    const [powder, others] = breadSections({
+        flours: [{ quantity: '０．５', unit: 'kg' }],
+        breadIngredients: [{ quantity: 0.3, unit: 'L' }, { quantity: 2, unit: '個' }, { quantity: '' }],
+    });
+    const [part] = breadParts(others, powder.flourWeight, false);
+    assert.equal(part.basis, 500);
+    assert.deepEqual(part.rows.map(row => bakersPercent(breadGrams(row.item), part.basis)), ['60%', '—', '—']);
+    assert.equal(bakersPercent(0, 500), '0%');
 });
