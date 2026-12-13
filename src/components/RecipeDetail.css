@@ -2184,3 +2184,119 @@
         border-color: #94a3b8;
     }
 }
+
+.bread-flour-basis {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 1rem;
+    font-weight: 600;
+}
+
+.bread-detail-view .bread-section {
+    margin-bottom: 1.5rem;
+}
+
+.bread-stage-table :is(th, td):nth-child(n+2) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.bread-stage-table :is(th, td):nth-child(3) {
+    text-align: left;
+}
+
+@media screen {
+    .bread-table-wrap {
+        overflow-x: auto;
+    }
+
+    .bread-table-wrap .bread-stage-table {
+        min-width: 475px;
+    }
+
+    .bread-stage-table :is(th, td):nth-child(n+2) {
+        padding-inline: 5px;
+        white-space: nowrap;
+    }
+
+    .bread-stage-table td:nth-child(2) {
+        font-weight: 600;
+    }
+
+    .bread-stage-table td:nth-child(4) {
+        color: #f8bd88;
+    }
+
+    .bread-stage-table :is(th, td):first-child {
+        width: 37%;
+    }
+
+    .bread-stage-table .ingredient-name {
+        overflow-wrap: anywhere;
+    }
+}
+
+@media print {
+    .print-layout .bread-stage-table :is(th, td) {
+        width: 14%;
+        padding-inline: 2px;
+    }
+
+    .print-layout .bread-stage-table :is(th, td):first-child {
+        width: 35%;
+    }
+
+    .print-layout .bread-stage-table :is(th, td):nth-child(3) {
+        width: 9%;
+    }
+}
+
+@media screen and (max-width: 500px) {
+    .bread-table-wrap .bread-stage-table {
+        min-width: 0;
+        display: block;
+    }
+
+    .bread-stage-table :is(thead, tbody) {
+        display: block;
+    }
+
+    .bread-stage-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto auto;
+        align-items: center;
+        border-bottom: 1px solid hsl(var(--color-border));
+        padding-block: 6px;
+    }
+
+    .bread-stage-table tr :is(th, td) {
+        border: none;
+        padding-block: 3px;
+    }
+
+    .bread-stage-table tr :is(th, td):first-child {
+        width: auto;
+    }
+
+    .bread-stage-table th:nth-child(n+5) {
+        display: none;
+    }
+
+    .bread-stage-table td:nth-child(n+5) {
+        font-size: .78rem;
+        color: hsl(var(--color-text-muted));
+    }
+
+    .bread-stage-table td:nth-child(5)::before {
+        content: '仕入れ（税抜） ';
+    }
+
+    .bread-stage-table td:nth-child(6) {
+        grid-column: 2 / -1;
+    }
+
+    .bread-stage-table td:nth-child(6)::before {
+        content: '原価（税抜） ';
+    }
+}

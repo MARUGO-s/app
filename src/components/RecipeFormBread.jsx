@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Button } from './Button';
 import { Input } from './Input';
 import { Card } from './Card';
+import { BreadStageHeading } from './BreadStageHeading';
+import { breadSections } from '../utils/breadSections.js';
 import { purchasePriceService } from '../services/purchasePriceService';
 import { unitConversionService } from '../services/unitConversionService';
 import { AutocompleteInput } from './AutocompleteInput';
@@ -218,12 +220,8 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
         loadData();
     }, []);
 
-    // Helper to calculate total flour weight
-    const calculateTotalFlour = (flours) => {
-        return flours.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-    };
-
-    const totalFlour = calculateTotalFlour(formData.flours || []);
+    const sections = breadSections(formData);
+    const totalFlour = sections.reduce((sum, section) => sum + section.flourWeight, 0);
 
     const calculatePercentage = (weight) => {
         if (!totalFlour || totalFlour === 0) return 0;
@@ -532,18 +530,12 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
         onChange(index, 'quantity', toHalfWidthNumericString(String(q)));
     };
 
-    const addFlour = () => {
-        setFormData(prev => ({
-            ...prev,
-            flours: [...(prev.flours || []), { id: crypto.randomUUID(), name: '', quantity: '', unit: 'g', cost: '', isAlcohol: false, itemCategory: null }]
-        }));
-    };
-
-    const addIngredient = () => {
-        setFormData(prev => ({
-            ...prev,
-            breadIngredients: [...(prev.breadIngredients || []), { id: crypto.randomUUID(), name: '', quantity: '', unit: 'g', cost: '', isAlcohol: false, itemCategory: null }]
-        }));
+    const addItem = (field, group) => {
+        const row = {
+            id: crypto.randomUUID(), name: '', quantity: '', unit: 'g',
+            cost: '', isAlcohol: false, itemCategory: null, group: group || undefined,
+        };
+        setFormData(prev => ({ ...prev, [field]: [...(prev[field] || []), row] }));
     };
 
     const removeFlour = (index) => {
@@ -572,7 +564,7 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
     const handleDragEnd = (event) => {
         const { active, over } = event;
 
-        if (active.id !== over.id) {
+        if (over && active.id !== over.id) {
             setFormData((prev) => {
                 const isFlour = prev.flours.some((item) => item.id === active.id);
                 const field = isFlour ? 'flours' : 'breadIngredients';
@@ -808,130 +800,92 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
             : formData.breadIngredients[conversionModal.index])
         : null;
 
+    const staged = sections[0].group !== undefined;
+
+    const renderRows = (section, field) => {
+        const rows = section.rows.filter(row => row.field === field);
+        if (!rows.length) return null;
+        const isFlour = field === 'flours';
+        const Row = isFlour ? FlourItem : BreadIngredientItem;
+        const onChange = isFlour ? handleFlourChange : handleIngredientChange;
+        return (
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                <SortableContext items={rows.map(row => row.item)} strategy={verticalListSortingStrategy}>
+                    {rows.map(({ item, index, reference }) => {
+                        const conversion = findConversionByName(conversionMap, item.name);
+                        const yieldPercentApplied = normalizeYieldPercent(
+                            conversion?.yieldPercent ?? conversion?.yield_percent ?? item.yieldPercent ?? item.yield_percent
+                        );
+                        return (
+                            <Row
+                                key={item.id}
+                                id={item.id}
+                                item={item}
+                                index={index}
+                                reference={reference}
+                                yieldPercentApplied={yieldPercentApplied}
+                                onChange={onChange}
+                                onRemove={isFlour ? removeFlour : removeIngredient}
+                                onSelect={handleAutocompleteSelect}
+                                calculatePercentage={calculatePercentage}
+                                floursLength={formData.flours?.length || 0}
+                                onOpenConversion={() => setConversionModal({ isOpen: true, type: isFlour ? 'flour' : 'ingredient', index })}
+                                onQuantityVoiceTranscript={(idx, transcript) => handleQuantityVoiceTranscript(onChange, idx, transcript)}
+                                onNameVoiceComplete={(type, idx) => setVoiceSearchTrigger(prev => ({ key: prev.key + 1, type, index: idx }))}
+                                voiceSearchTrigger={voiceSearchTrigger}
+                            />
+                        );
+                    })}
+                </SortableContext>
+            </DndContext>
+        );
+    };
+
     return (
         <div className="bread-form">
-            <Card className="mb-md bread-card" style={{ position: 'relative', zIndex: 10 }}>
-                <div className="bread-header">
-                    <h3>粉グループ (Total: {totalFlour}g)</h3>
-                    <span className="bread-badge">Base (100%)</span>
-                </div>
-
-                <div className="recipe-scroll-wrapper">
-                    <div className="recipe-list-header recipe-list-header--bread">
-                        <span></span> {/* Handle */}
-                        <span>粉の種類</span>
-                        <span>数量</span>
-                        <span>単位</span>
-                        <span className="text-center">%</span>
-                        <span style={{ textAlign: 'center' }}>仕入れ</span>
-                        <span style={{ textAlign: 'center' }}>原価</span>
-                        <span style={{ textAlign: 'center' }} title="税率10%">10%</span>
-                        <span></span>
+            {staged && <div className="bread-form__total">粉合計 {totalFlour.toLocaleString()} g（100%）</div>}
+            {sections.map(section => (
+                <Card className="mb-md bread-card" key={section.key}>
+                    {staged ? (
+                        <BreadStageHeading section={section} totalFlour={totalFlour} />
+                    ) : section.key === 'flourGroup' ? (
+                        <div className="bread-header">
+                            <h3>粉グループ (Total: {totalFlour}g)</h3>
+                            <span className="bread-badge">Base (100%)</span>
+                        </div>
+                    ) : (
+                        <div className="bread-header">
+                            <h3>その他材料</h3>
+                            <span className="bread-subtitle">Water, Salt, Yeast, etc.</span>
+                        </div>
+                    )}
+                    <div className="recipe-scroll-wrapper">
+                        <div className="recipe-list-header recipe-list-header--bread">
+                            <span />
+                            <span>{section.key === 'flourGroup' ? '粉の種類' : '材料名'}</span>
+                            <span>数量</span>
+                            <span>単位</span>
+                            <span className="text-center">%</span>
+                            <span className="text-center">仕入れ</span>
+                            <span className="text-center">原価</span>
+                            <span className="text-center" title="税率10%">10%</span>
+                            <span />
+                        </div>
+                        <div className="bread-grid-body">
+                            {renderRows(section, 'flours')}
+                            {renderRows(section, 'breadIngredients')}
+                        </div>
                     </div>
-
-                    <div className="bread-grid-body">
-                        <DndContext
-                            sensors={sensors}
-                            collisionDetection={closestCenter}
-                            onDragEnd={handleDragEnd}
-                            id="flours-dnd"
-                        >
-                            <SortableContext
-                                items={formData.flours || []}
-                                strategy={verticalListSortingStrategy}
-                            >
-                                {(formData.flours || []).map((item, i) => {
-                                    const convForYield = findConversionByName(conversionMap, item?.name);
-                                    const yieldPercentApplied = normalizeYieldPercent(
-                                        convForYield?.yieldPercent ?? convForYield?.yield_percent ?? item?.yieldPercent ?? item?.yield_percent
-                                    );
-
-                                    return (
-                                        <FlourItem
-                                            key={item.id}
-                                            id={item.id}
-                                            index={i}
-                                            item={item}
-                                            yieldPercentApplied={yieldPercentApplied}
-                                            onChange={handleFlourChange}
-                                            onRemove={removeFlour}
-                                            onSelect={handleAutocompleteSelect}
-                                            calculatePercentage={calculatePercentage}
-                                            floursLength={(formData.flours || []).length}
-                                            onOpenConversion={() => setConversionModal({ isOpen: true, type: 'flour', index: i })}
-                                            onQuantityVoiceTranscript={(idx, transcript) => handleQuantityVoiceTranscript(handleFlourChange, idx, transcript)}
-                                            onNameVoiceComplete={(type, idx) => setVoiceSearchTrigger(prev => ({ key: prev.key + 1, type, index: idx }))}
-                                            voiceSearchTrigger={voiceSearchTrigger}
-                                        />
-                                    );
-                                })}
-                            </SortableContext>
-                        </DndContext>
+                    <div className="bread-form__add">
+                        {section.key !== 'otherIngredients' && (
+                            <Button type="button" variant="secondary" size="sm" onClick={() => addItem('flours', section.group)} block>+ 粉を追加</Button>
+                        )}
+                        {section.key !== 'flourGroup' && (
+                            <Button type="button" variant="secondary" size="sm" onClick={() => addItem('breadIngredients', section.group)} block>+ 材料を追加</Button>
+                        )}
                     </div>
-                </div>
-                <Button type="button" variant="secondary" size="sm" onClick={addFlour} block style={{ marginTop: '0.5rem' }}>+ 粉を追加</Button>
-            </Card >
-
-            <Card className="mb-md bread-card" style={{ position: 'relative', zIndex: 5 }}>
-                <div className="bread-header">
-                    <h3>その他材料</h3>
-                    <span className="bread-subtitle">Water, Salt, Yeast, etc.</span>
-                </div>
-
-                <div className="recipe-scroll-wrapper">
-                    <div className="recipe-list-header recipe-list-header--bread">
-                        <span></span> {/* Handle */}
-                        <span>材料名</span>
-                        <span>数量</span>
-                        <span>単位</span>
-                        <span className="text-center">%</span>
-                        <span style={{ textAlign: 'center' }}>仕入れ</span>
-                        <span style={{ textAlign: 'center' }}>原価</span>
-                        <span style={{ textAlign: 'center' }} title="税率10%">10%</span>
-                        <span></span>
-                    </div>
-
-                    <div className="bread-grid-body">
-                        <DndContext
-                            sensors={sensors}
-                            collisionDetection={closestCenter}
-                            onDragEnd={handleDragEnd}
-                            id="breadIngredients-dnd"
-                        >
-                            <SortableContext
-                                items={formData.breadIngredients || []}
-                                strategy={verticalListSortingStrategy}
-                            >
-                                {(formData.breadIngredients || []).map((item, i) => {
-                                    const convForYield = findConversionByName(conversionMap, item?.name);
-                                    const yieldPercentApplied = normalizeYieldPercent(
-                                        convForYield?.yieldPercent ?? convForYield?.yield_percent ?? item?.yieldPercent ?? item?.yield_percent
-                                    );
-
-                                    return (
-                                        <BreadIngredientItem
-                                            key={item.id}
-                                            id={item.id}
-                                            index={i}
-                                            item={item}
-                                            yieldPercentApplied={yieldPercentApplied}
-                                            onChange={handleIngredientChange}
-                                            onRemove={removeIngredient}
-                                            onSelect={handleAutocompleteSelect}
-                                            calculatePercentage={calculatePercentage}
-                                            onOpenConversion={() => setConversionModal({ isOpen: true, type: 'ingredient', index: i })}
-                                            onQuantityVoiceTranscript={(idx, transcript) => handleQuantityVoiceTranscript(handleIngredientChange, idx, transcript)}
-                                            onNameVoiceComplete={(type, idx) => setVoiceSearchTrigger(prev => ({ key: prev.key + 1, type, index: idx }))}
-                                            voiceSearchTrigger={voiceSearchTrigger}
-                                        />
-                                    );
-                                })}
-                            </SortableContext>
-                        </DndContext>
-                    </div>
-                </div>
-                <Button type="button" variant="secondary" size="sm" onClick={addIngredient} block style={{ marginTop: '0.5rem' }}>+ 材料を追加</Button>
-            </Card >
+                </Card>
+            ))}
             <div style={{ textAlign: 'center', marginTop: '1rem', marginBottom: '2rem' }}>
                 <Button variant="secondary" onClick={() => window.history.back()} style={{ width: '120px' }}>閉じる</Button>
             </div>
@@ -978,7 +932,6 @@ const FlourItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, o
 
     return (
         <div ref={setNodeRef} style={style} className="form-ingredient-row--bread">
-            {item.group && <small className="bread-ingredient-group">{item.group}</small>}
             <div
                 {...attributes}
                 {...listeners}
@@ -1132,7 +1085,7 @@ const FlourItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, o
 };
 
 // Wrapper for Sortable Hook (Bread Ingredients)
-const BreadIngredientItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, onSelect, calculatePercentage, onOpenConversion, onQuantityVoiceTranscript, onNameVoiceComplete, voiceSearchTrigger }) => {
+const BreadIngredientItem = ({ id, index, item, reference, yieldPercentApplied, onChange, onRemove, onSelect, calculatePercentage, onOpenConversion, onQuantityVoiceTranscript, onNameVoiceComplete, voiceSearchTrigger }) => {
     const itemCategory = normalizeItemCategory(item.itemCategory ?? item.item_category);
     const hasCategoryTaxRule = Boolean(itemCategory);
     const categoryLabel = ITEM_CATEGORY_LABELS[itemCategory] || 'カテゴリ';
@@ -1157,7 +1110,6 @@ const BreadIngredientItem = ({ id, index, item, yieldPercentApplied, onChange, o
 
     return (
         <div ref={setNodeRef} style={style} className="form-ingredient-row--bread">
-            {item.group && <small className="bread-ingredient-group">{item.group}</small>}
             <div
                 {...attributes}
                 {...listeners}
@@ -1203,7 +1155,7 @@ const BreadIngredientItem = ({ id, index, item, yieldPercentApplied, onChange, o
                     step="any"
                     value={item.quantity}
                     onChange={(e) => onChange(index, 'quantity', e.target.value)}
-                    placeholder="0"
+                    placeholder={reference || "0"}
                     wrapperClassName="input-group--no-margin"
                     style={{ width: '100%', minWidth: 0 }}
                 />
@@ -1235,7 +1187,7 @@ const BreadIngredientItem = ({ id, index, item, yieldPercentApplied, onChange, o
                 </select>
             </div>
             <div className="bread-percent">
-                {calculatePercentage(item.quantity)}%
+                {reference ? '—' : calculatePercentage(item.quantity) + '%'}
             </div>
             <div className="ingredient-cost" style={{ position: 'relative' }}>
                 <Input
