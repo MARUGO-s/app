@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Button } from './Button';
 import { Input } from './Input';
 import { Card } from './Card';
-import { BreadStageHeading } from './BreadStageHeading';
-import { breadSections } from '../utils/breadSections.js';
+import { BreadStageHeading, BreadPercentBasis, BreadPartHeading } from './BreadStageHeading';
+import { breadSections, breadParts, breadGrams, bakersPercent, moveBreadItem } from '../utils/breadSections.js';
 import { purchasePriceService } from '../services/purchasePriceService';
 import { unitConversionService } from '../services/unitConversionService';
 import { AutocompleteInput } from './AutocompleteInput';
@@ -223,11 +223,7 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
     const sections = breadSections(formData);
     const totalFlour = sections.reduce((sum, section) => sum + section.flourWeight, 0);
 
-    const calculatePercentage = (weight) => {
-        if (!totalFlour || totalFlour === 0) return 0;
-        const w = parseFloat(weight) || 0;
-        return ((w / totalFlour) * 100).toFixed(1);
-    };
+    const [wholeRecipe, setWholeRecipe] = useState(false);
 
     useEffect(() => {
         if (conversionMap.size === 0) return;
@@ -802,8 +798,7 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
 
     const staged = sections[0].group !== undefined;
 
-    const renderRows = (section, field) => {
-        const rows = section.rows.filter(row => row.field === field);
+    const renderRows = ({ rows, field, basis }) => {
         if (!rows.length) return null;
         const isFlour = field === 'flours';
         const Row = isFlour ? FlourItem : BreadIngredientItem;
@@ -827,7 +822,7 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
                                 onChange={onChange}
                                 onRemove={isFlour ? removeFlour : removeIngredient}
                                 onSelect={handleAutocompleteSelect}
-                                calculatePercentage={calculatePercentage}
+                                percentage={reference ? '—' : bakersPercent(breadGrams(item), basis)}
                                 floursLength={formData.flours?.length || 0}
                                 onOpenConversion={() => setConversionModal({ isOpen: true, type: isFlour ? 'flour' : 'ingredient', index })}
                                 onQuantityVoiceTranscript={(idx, transcript) => handleQuantityVoiceTranscript(onChange, idx, transcript)}
@@ -843,7 +838,10 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
 
     return (
         <div className="bread-form">
-            {staged && <div className="bread-form__total">粉合計 {totalFlour.toLocaleString()} g（100%）</div>}
+            {staged && <>
+                <div className="bread-form__total">粉合計 {totalFlour.toLocaleString()} g</div>
+                <BreadPercentBasis wholeRecipe={wholeRecipe} onChange={setWholeRecipe} />
+            </>}
             {sections.map(section => (
                 <Card className="mb-md bread-card" key={section.key}>
                     {staged ? (
@@ -859,23 +857,53 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
                             <span className="bread-subtitle">Water, Salt, Yeast, etc.</span>
                         </div>
                     )}
-                    <div className="recipe-scroll-wrapper">
-                        <div className="recipe-list-header recipe-list-header--bread">
-                            <span />
-                            <span>{section.key === 'flourGroup' ? '粉の種類' : '材料名'}</span>
-                            <span>数量</span>
-                            <span>単位</span>
-                            <span className="text-center">%</span>
-                            <span className="text-center">仕入れ</span>
-                            <span className="text-center">原価</span>
-                            <span className="text-center" title="税率10%">10%</span>
-                            <span />
+                    {breadParts(section, totalFlour, wholeRecipe).map(part => (
+                        <div key={part.field} className="bread-form-part">
+                            {staged && (
+                                <BreadPartHeading part={part} wholeRecipe={wholeRecipe}>
+                                    {part.field === 'flours' && (
+                                        <select
+                                            className="bread-classify"
+                                            aria-label={section.title + 'の粉の分類を変更'}
+                                            value=""
+                                            onChange={event => {
+                                                const row = section.rows.find(r => r.key === event.target.value);
+                                                if (row) setFormData(prev => moveBreadItem(prev, row.field, row.index));
+                                            }}
+                                        >
+                                            <option value="" disabled>粉の分類を変更</option>
+                                            {['breadIngredients', 'flours'].map(field => {
+                                                const rows = section.rows.filter(row => row.field === field && !row.reference);
+                                                return rows.length > 0 && (
+                                                    <optgroup key={field} label={field === 'flours' ? 'その他の材料に移す' : '粉に移す'}>
+                                                        {rows.map(({ item, key }) => (
+                                                            <option key={key} value={key}>{item.name || '名称未設定'} — {item.quantity}{item.unit}</option>
+                                                        ))}
+                                                    </optgroup>
+                                                );
+                                            })}
+                                        </select>
+                                    )}
+                                </BreadPartHeading>
+                            )}
+                            {part.rows.length > 0 && (
+                                <div className="recipe-scroll-wrapper">
+                                    <div className="recipe-list-header recipe-list-header--bread">
+                                        <span />
+                                        <span>{part.field === 'flours' ? '粉の種類' : '材料名'}</span>
+                                        <span>数量</span>
+                                        <span>単位</span>
+                                        <span className="text-center" title="ベーカーズパーセント">配合率</span>
+                                        <span className="text-center">仕入れ</span>
+                                        <span className="text-center">原価</span>
+                                        <span className="text-center" title="税率10%">10%</span>
+                                        <span />
+                                    </div>
+                                    <div className="bread-grid-body">{renderRows(part)}</div>
+                                </div>
+                            )}
                         </div>
-                        <div className="bread-grid-body">
-                            {renderRows(section, 'flours')}
-                            {renderRows(section, 'breadIngredients')}
-                        </div>
-                    </div>
+                    ))}
                     <div className="bread-form__add">
                         {section.key !== 'otherIngredients' && (
                             <Button type="button" variant="secondary" size="sm" onClick={() => addItem('flours', section.group)} block>+ 粉を追加</Button>
@@ -907,7 +935,7 @@ export const RecipeFormBread = ({ formData, setFormData }) => {
 };
 
 // Wrapper for Sortable Hook (Flour Items)
-const FlourItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, onSelect, calculatePercentage, floursLength, onOpenConversion, onQuantityVoiceTranscript, onNameVoiceComplete, voiceSearchTrigger }) => {
+const FlourItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, onSelect, percentage, floursLength, onOpenConversion, onQuantityVoiceTranscript, onNameVoiceComplete, voiceSearchTrigger }) => {
     const itemCategory = normalizeItemCategory(item.itemCategory ?? item.item_category);
     const hasCategoryTaxRule = Boolean(itemCategory);
     const categoryLabel = ITEM_CATEGORY_LABELS[itemCategory] || 'カテゴリ';
@@ -1009,7 +1037,7 @@ const FlourItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, o
                 </select>
             </div>
             <div className="bread-percent">
-                {calculatePercentage(item.quantity)}%
+                {percentage}
             </div>
             <div className="ingredient-cost" style={{ position: 'relative' }}>
                 <Input
@@ -1085,7 +1113,7 @@ const FlourItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, o
 };
 
 // Wrapper for Sortable Hook (Bread Ingredients)
-const BreadIngredientItem = ({ id, index, item, reference, yieldPercentApplied, onChange, onRemove, onSelect, calculatePercentage, onOpenConversion, onQuantityVoiceTranscript, onNameVoiceComplete, voiceSearchTrigger }) => {
+const BreadIngredientItem = ({ id, index, item, reference, yieldPercentApplied, onChange, onRemove, onSelect, percentage, onOpenConversion, onQuantityVoiceTranscript, onNameVoiceComplete, voiceSearchTrigger }) => {
     const itemCategory = normalizeItemCategory(item.itemCategory ?? item.item_category);
     const hasCategoryTaxRule = Boolean(itemCategory);
     const categoryLabel = ITEM_CATEGORY_LABELS[itemCategory] || 'カテゴリ';
@@ -1155,7 +1183,8 @@ const BreadIngredientItem = ({ id, index, item, reference, yieldPercentApplied, 
                     step="any"
                     value={item.quantity}
                     onChange={(e) => onChange(index, 'quantity', e.target.value)}
-                    placeholder={reference || "0"}
+                    title={reference}
+                    placeholder={reference?.startsWith('全量') ? '全量' : reference || '0'}
                     wrapperClassName="input-group--no-margin"
                     style={{ width: '100%', minWidth: 0 }}
                 />
@@ -1187,7 +1216,7 @@ const BreadIngredientItem = ({ id, index, item, reference, yieldPercentApplied, 
                 </select>
             </div>
             <div className="bread-percent">
-                {reference ? '—' : calculatePercentage(item.quantity) + '%'}
+                {percentage}
             </div>
             <div className="ingredient-cost" style={{ position: 'relative' }}>
                 <Input

@@ -29,7 +29,7 @@ export function BreadStageHeading({ section, totalFlour, scale = 1 }) {
                     <span className="bread-stage__title">{section.title}</span>
                     {section.flourWeight > 0 && totalFlour > 0 && (
                         <span className="bread-stage__flour">
-                            粉 {format(section.flourWeight * scale)} g（{format(section.flourWeight / totalFlour * 100)}%）
+                            粉 {format(section.flourWeight * scale)} g（全体の{format(section.flourWeight / totalFlour * 100)}%）
                         </span>
                     )}
                     <span className="bread-stage__action">{expanded ? '集計を閉じる' : '集計を見る'}</span>
@@ -43,6 +43,32 @@ export function BreadStageHeading({ section, totalFlour, scale = 1 }) {
                     <span>原価（税抜） ¥{format(cost)}</span>
                 </div>
             )}
+        </div>
+    );
+}
+
+export function BreadPercentBasis({ wholeRecipe, onChange }) {
+    return (
+        <div className="bread-basis" role="group" aria-label="ベーカーズパーセントの基準">
+            <span>ベーカーズ％</span>
+            <div>
+                <button type="button" aria-pressed={!wholeRecipe} onClick={() => onChange(false)}>工程の粉を100%</button>
+                <button type="button" aria-pressed={wholeRecipe} onClick={() => onChange(true)}>全体の粉を100%</button>
+            </div>
+        </div>
+    );
+}
+
+export function BreadPartHeading({ part, scale = 1, wholeRecipe, children }) {
+    return (
+        <div className="bread-part-heading">
+            <strong>{part.title}</strong>
+            {part.field === 'flours' && (
+                <span>{part.basis > 0
+                    ? (wholeRecipe ? '全体' : 'この工程') + 'の粉 ' + format(part.basis * scale) + ' g ＝ 100%'
+                    : '粉の分量が未設定のため％は非表示'}</span>
+            )}
+            {children}
         </div>
     );
 }

@@ -2300,3 +2300,40 @@
         content: '原価（税抜） ';
     }
 }
+
+.bread-section .bread-stage-table .bread-part-row th,
+.preview-ingredients-bread .preview-table .bread-part-row th {
+    width: auto;
+    padding: 0;
+    border-bottom: 0;
+    color: inherit;
+    background: none;
+    cursor: default;
+}
+
+.bread-stage-table .bread-part-row {
+    break-after: avoid;
+}
+
+@media screen and (max-width: 500px) {
+    .bread-stage-table tr.bread-part-row {
+        display: block;
+        padding: 0;
+    }
+
+    .bread-stage-table tr.bread-part-row th {
+        display: block;
+    }
+
+    .preview-ingredients-bread .preview-table :is(th, td) {
+        padding-inline: 4px;
+        overflow-wrap: anywhere;
+    }
+}
+
+.bread-section .bread-stage-table td.bread-reference {
+    max-width: 7em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: .84rem;
+}

@@ -181,3 +181,26 @@
         content: '10%';
     }
 }
+
+.bread-form-part + .bread-form-part {
+    margin-top: 12px;
+}
+
+.bread-classify {
+    margin-left: auto;
+    width: 9.5em;
+    color: #ffbf86;
+    border: 1px solid #7b614c;
+    background: #292522;
+    border-radius: 5px;
+    padding: 4px;
+    font-size: .78rem;
+    cursor: pointer;
+}
+
+.bread-form .bread-percent {
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+    color: #ffc08b;
+    white-space: nowrap;
+}
