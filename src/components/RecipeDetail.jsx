@@ -2102,6 +2102,7 @@ export const RecipeDetail = ({
                     <span style={{ fontSize: '0.7em', fontWeight: 'normal' }}>※原価は材料ごとに税率(8% or 10%)を適用</span>
                 </h4>
                 <ExtraCostSummary
+                    key={recipe.id}
                     rows={extraCosts}
                     costs={costs}
                     excluded={excludedCosts}
