@@ -13,8 +13,8 @@ import { RecipeFormSteps } from './RecipeFormSteps';
 import { purchasePriceService } from '../services/purchasePriceService';
 import { featureFlagService } from '../services/featureFlagService';
 import { VoiceInputButton } from './VoiceInputButton';
-import { applyImportedRecipeType } from '../utils/importRecipeType';
-import { mapImportedRecipeToSavePayload } from '../utils/importedRecipeMapper';
+import { applyImportedRecipeType, getImportTypeMode, switchToBread } from '../utils/importRecipeType';
+import { mapBreadItem, mapImportedRecipeToSavePayload } from '../utils/importedRecipeMapper';
 import { recipeService, saveRecipeAiHtmlExport } from '../services/recipeService';
 import {
     continueRecipeAiConversation,
@@ -313,36 +313,8 @@ export const RecipeForm = ({ onSave, onCancel, initialData, openExpenses = false
     };
 
     const handleImportedRecipe = (importedData, sourceUrl = '', importOptions = {}) => {
-        const importTypeMode = importOptions?.mode === 'image'
-            ? (importOptions?.recipeType === 'bread' ? 'bread' : 'normal')
-            : 'auto';
+        const importTypeMode = getImportTypeMode(importOptions);
         const typedImportedData = applyImportedRecipeType(importedData, importTypeMode);
-
-        const mapBreadItem = (item) => {
-            if (typeof item === 'string') {
-                return {
-                    id: crypto.randomUUID(),
-                    name: item,
-                    quantity: '',
-                    unit: 'g',
-                    cost: '',
-                    purchaseCost: '',
-                    isAlcohol: false,
-                    itemCategory: null,
-                };
-            }
-
-            return {
-                id: crypto.randomUUID(),
-                name: item?.name || '',
-                quantity: item?.quantity ?? '',
-                unit: item?.unit || 'g',
-                cost: item?.cost ?? '',
-                purchaseCost: item?.purchaseCost ?? '',
-                isAlcohol: Boolean(item?.isAlcohol),
-                itemCategory: item?.itemCategory ?? item?.item_category ?? null,
-            };
-        };
 
         // Map imported ingredients to form structure
         // 1. Extract Groups
@@ -1462,7 +1434,7 @@ export const RecipeForm = ({ onSave, onCancel, initialData, openExpenses = false
                                                 <button
                                                     type="button"
                                                     className={`recipe-form-mock__seg-btn ${formData.type === 'bread' ? 'active' : ''}`}
-                                                    onClick={() => setFormData(prev => ({ ...prev, type: 'bread' }))}
+                                                    onClick={() => setFormData(switchToBread)}
                                                 >
                                                     パン
                                                 </button>

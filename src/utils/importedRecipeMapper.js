@@ -1,4 +1,4 @@
-import { applyImportedRecipeType } from './importRecipeType';
+import { applyImportedRecipeType, getImportTypeMode } from './importRecipeType.js';
 
 const stepGroupKeywords = ['作り方', '手順', 'method', 'instructions', 'steps', 'preparation'];
 
@@ -41,22 +41,11 @@ export const normalizeImportedRecipe = (raw) => {
     return finalRecipe;
 };
 
-const mapBreadItem = (item) => {
-    if (typeof item === 'string') {
-        return {
-            id: crypto.randomUUID(),
-            name: item,
-            quantity: '',
-            unit: 'g',
-            cost: '',
-            purchaseCost: '',
-            isAlcohol: false,
-            itemCategory: null,
-        };
-    }
+export const mapBreadItem = (item) => {
     return {
         id: crypto.randomUUID(),
         name: item?.name || '',
+        group: item?.group,
         quantity: item?.quantity ?? '',
         unit: item?.unit || 'g',
         cost: item?.cost ?? '',
@@ -74,9 +63,7 @@ export const mapImportedRecipeToSavePayload = (importedData, {
     category = '',
     importOptions = {},
 } = {}) => {
-    const importTypeMode = importOptions?.mode === 'image' || importOptions?.mode === 'pdf'
-        ? (importOptions?.recipeType === 'bread' ? 'bread' : 'normal')
-        : 'auto';
+    const importTypeMode = getImportTypeMode(importOptions);
 
     const typedImportedData = applyImportedRecipeType(
         normalizeImportedRecipe(importedData),

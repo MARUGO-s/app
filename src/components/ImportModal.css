@@ -26,16 +26,40 @@
     }
 }
 
-.import-modal-card {
-    width: 90%;
+.modal-overlay .glass-card.import-modal-card {
+    color-scheme: light;
+    background: #fff;
+    border-color: #d1d5db;
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    width: 100%;
     max-width: 500px;
     padding: 1.5rem;
     animation: slideUp 0.3s ease-out;
     color: #111827;
 }
 
-.import-modal-card p {
+.import-modal-card .modal-actions .btn--ghost {
+    background: #f9fafb;
+    border-color: #d1d5db;
+    color: #374151;
+}
+
+.import-modal-card .modal-actions .btn--ghost:not(:disabled):hover {
+    background: #e5e7eb;
     color: #111827;
+}
+
+.import-modal-card .btn--primary {
+    --color-primary: 22 92% 36%;
+    --color-primary-hover: 22 92% 30%;
+}
+
+.import-modal-card .btn--primary:disabled {
+    --color-primary: 215 16% 42%;
+    opacity: 1;
 }
 
 @keyframes slideUp {
@@ -55,11 +79,12 @@
     margin-bottom: 0.8rem;
     padding-bottom: 0.6rem;
     border-bottom: 1px solid #eee;
-    color: hsl(var(--color-primary));
+    color: #ad430b;
 }
 
 .import-mode-tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 0.8rem;
 }
@@ -78,7 +103,7 @@
 
 .tab-btn.active.tab-import-web {
     background-color: #e3f2fd;
-    color: #1976d2;
+    color: #1557a0;
     border-color: #bbdefb;
     font-weight: bold;
 }
@@ -93,7 +118,9 @@
 .import-url-input {
     width: 100%;
     padding: 0.6rem;
-    border: 1px solid var(--color-border);
+    border: 1px solid #9ca3af;
+    background: #fff;
+    color: #111827;
     border-radius: var(--radius-sm);
     font-size: 0.95rem;
     margin: 0.5rem 0 1rem;
@@ -102,7 +129,7 @@
 
 .import-url-input:focus {
     outline: none;
-    border-color: var(--color-primary);
+    border-color: #1557a0;
     box-shadow: 0 0 0 2px rgba(239, 83, 80, 0.2);
 }
 
@@ -131,7 +158,7 @@
 .image-upload-label {
     display: block;
     padding: 2rem;
-    border: 2px dashed #ccc;
+    border: 2px dashed #9ca3af;
     border-radius: 8px;
     cursor: pointer;
     background: #f9f9f9;
@@ -140,9 +167,9 @@
 }
 
 .image-upload-label.drag-active {
-    border-color: var(--color-primary);
+    border-color: #1557a0;
     background: #f0f9ff;
-    color: var(--color-primary);
+    color: #1557a0;
 }
 
 .image-upload-preview {
@@ -429,12 +456,13 @@
 .tab-btn.tab-import-pdf.active {
     background-color: #fff3e0;
     border-color: #ffb74d;
-    color: #e65100;
+    color: #a33b00;
 }
 
 .pdf-upload-wrapper {
+    background: #f9fafb;
     position: relative;
-    border: 2px dashed #ccc;
+    border: 2px dashed #9ca3af;
     border-radius: 8px;
     padding: 1.25rem;
     text-align: center;
@@ -448,12 +476,12 @@
 }
 
 .pdf-upload-wrapper.drag-active {
-    border-color: var(--color-primary);
+    border-color: #1557a0;
     background: #f0f9ff;
 }
 
 .pdf-upload-wrapper.drag-active .pdf-upload-label {
-    color: var(--color-primary);
+    color: #1557a0;
     font-weight: 600;
 }
 
@@ -496,7 +524,7 @@
 
 .pdf-recipe-preview-dish {
     font-size: 0.78rem;
-    color: #b08900;
+    color: #785600;
     margin-top: 3px;
 }
 
@@ -510,7 +538,7 @@
 
 .pdf-recipe-category-label {
     font-size: 0.78rem;
-    color: #777;
+    color: #52525b;
     white-space: nowrap;
 }
 
@@ -529,7 +557,7 @@
     margin-top: 8px;
     padding-left: 26px;
     font-size: 0.8rem;
-    color: #b06a00;
+    color: #854600;
 }
 
 /* 登録方法（独立 / 統合）の選択 */
@@ -547,7 +575,7 @@
 .pdf-register-mode-title {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #888;
+    color: #52525b;
 }
 
 .pdf-register-mode-option {
@@ -582,7 +610,7 @@
 
 .pdf-register-mode-option small {
     font-size: 0.76rem;
-    color: #888;
+    color: #52525b;
 }
 
 .pdf-merge-settings {
@@ -604,7 +632,7 @@
 
 .pdf-merge-field > span {
     font-size: 0.78rem;
-    color: #777;
+    color: #52525b;
 }
 
 .pdf-merge-field input,
@@ -625,7 +653,7 @@
 
 .pdf-recipe-preview-meta {
     font-size: 0.8rem;
-    color: #777;
+    color: #52525b;
     margin-top: 2px;
 }
 

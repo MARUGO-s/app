@@ -978,6 +978,7 @@ const FlourItem = ({ id, index, item, yieldPercentApplied, onChange, onRemove, o
 
     return (
         <div ref={setNodeRef} style={style} className="form-ingredient-row--bread">
+            {item.group && <small className="bread-ingredient-group">{item.group}</small>}
             <div
                 {...attributes}
                 {...listeners}
@@ -1156,6 +1157,7 @@ const BreadIngredientItem = ({ id, index, item, yieldPercentApplied, onChange, o
 
     return (
         <div ref={setNodeRef} style={style} className="form-ingredient-row--bread">
+            {item.group && <small className="bread-ingredient-group">{item.group}</small>}
             <div
                 {...attributes}
                 {...listeners}
