@@ -20,9 +20,9 @@ export function scaleInstructionQuantities(text, multiplier) {
 
 const canonicalUnit = unit => {
     const normalized = String(unit || '').normalize('NFKC').toLowerCase();
-    return ({ グラム: 'g', キログラム: 'kg', ミリリットル: 'ml', リットル: 'l', cc: 'ml', 'ℓ': 'l' })[normalized] || normalized;
+    return ({ グラム: 'g', キログラム: 'kg', キロ: 'kg', ミリリットル: 'ml', リットル: 'l', cc: 'ml', 'ℓ': 'l' })[normalized] || normalized;
 };
-const amountInBaseUnit = (amount, unit) => {
+export const amountInBaseUnit = (amount, unit) => {
     const key = canonicalUnit(unit);
     const factor = ({ g: 1, kg: 1000, mg: 0.001, ml: 1, cl: 10, l: 1000 })[key];
     return factor ? { value: amount * factor, kind: ['g', 'kg', 'mg'].includes(key) ? 'weight' : 'volume' } : null;

@@ -1,3 +1,4 @@
+import { amountInBaseUnit } from './scaleInstructionQuantities.js';
 import { isBreadFlourName } from './breadFlour.js';
 import { toHalfWidthNumericString } from './normalizeNumericInput.js';
 
@@ -18,30 +19,29 @@ const hasKeyword = (text, keywords) => {
   return keywords.some((keyword) => lowerText.includes(String(keyword).toLowerCase()));
 };
 
-// The bread editor uses numeric inputs and calculates baker's percentages in grams.
+// パンの合計は g と ml（1ml ≈ 1g）を基準にする。編集用の単位は区別して残す。
 const toBreadItem = (ingredient) => {
   if (typeof ingredient === 'string') return { name: ingredient, quantity: '', unit: 'g' };
   const quantity = toHalfWidthNumericString(ingredient.quantity).trim();
-  const unit = toStringSafe(ingredient.unit).normalize('NFKC').toLowerCase();
-  const weight = quantity.normalize('NFKC').match(/^(\d+(?:\.\d+)?)\s*(kg|g|キログラム|グラム)?$/i);
-  if (!weight) return ingredient;
-  const weightUnit = weight[2]?.toLowerCase() || unit;
-  if (weightUnit === 'kg' || weightUnit === 'キログラム') {
-    const grams = Number(weight[1]) * 1000;
-    return { ...ingredient, quantity: String(Number(grams.toFixed(9))), unit: 'g' };
-  }
-  if (!weightUnit || weightUnit === 'g' || weightUnit === 'グラム') {
-    return { ...ingredient, quantity: weight[1], unit: 'g' };
-  }
-  return { ...ingredient, quantity };
+  const match = quantity.normalize('NFKC').match(/^(\d+(?:\.\d+)?)\s*(\D*)$/);
+  if (!match) return ingredient;
+  const unit = match[2] || toStringSafe(ingredient.unit) || 'g';
+  const amount = amountInBaseUnit(Number(match[1]), unit);
+  if (!amount) return { ...ingredient, quantity };
+  return {
+    ...ingredient,
+    quantity: String(Number(amount.value.toFixed(9))),
+    unit: amount.kind === 'volume' ? 'ml' : 'g',
+  };
 };
 
 const splitBreadIngredients = (ingredients) => {
   const flours = [];
   const breadIngredients = [];
   for (const ingredient of ingredients) {
-    if (!ingredient) continue;
-    const bucket = isBreadFlourName(getIngredientName(ingredient)) ? flours : breadIngredients;
+    const name = getIngredientName(ingredient);
+    if (!name && !String(ingredient?.quantity ?? '').trim()) continue;
+    const bucket = isBreadFlourName(name) ? flours : breadIngredients;
     const item = toBreadItem(ingredient);
     const group = item.group === 'Main' || item.group === '材料' ? undefined : item.group;
     bucket.push({ ...item, group });
