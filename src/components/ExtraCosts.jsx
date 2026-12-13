@@ -2,7 +2,7 @@ import React from 'react';
 import { calculateCosts, normalizeExtraCosts } from '../utils/extraCosts';
 import './ExtraCosts.css';
 
-const yen = value => '¥' + value.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+const yen = (value, byWeight = false) => '¥' + value.toLocaleString('ja-JP', { maximumFractionDigits: byWeight ? 1 : 2 });
 const basisText = basis => basis === 'unit' ? '1個あたり' : '仕込み全体';
 
 export function ExtraCostEditor({ rows, onChange }) {
@@ -52,9 +52,9 @@ export function ExtraCostSummary({ rows, costs, onEdit, excluded = [], onToggle 
             ))}
             {rows.length > 0 && <>
                 {onToggle && <small>チェックを外すと今回の試算から除外できます。</small>}
-                {costs.extras === null ? <p>合計を計算するには個数を入力してください。</p> : <>
-                    <div>追加費用の合計<b>{yen(costs.extras)}</b></div>
-                    <div><strong>費用込み合計原価（税込）</strong><strong>{yen(costs.costNum)}</strong></div>
+                {!costs.totals ? <p>{costs.byWeight && !costs.perUnit ? '出来上がり量を確認してください。' : '合計を計算するには個数を入力してください。'}</p> : <>
+                    <div>追加費用の合計<b>{yen(costs.totals.extras, costs.byWeight)}</b></div>
+                    <div><strong>費用込み合計原価（税込）</strong><strong>{yen(costs.totals.total, costs.byWeight)}</strong></div>
                 </>}
             </>}
         </>
@@ -73,22 +73,23 @@ export function ExtraCostSummary({ rows, costs, onEdit, excluded = [], onToggle 
     );
 }
 
-export function CostBreakdown({ costs: { perUnit, perUsage }, usageGrams }) {
+export function CostBreakdown({ costs: { perUnit, byWeight, totals }, usageGrams, servings }) {
+    const showTotal = totals && servings > 1;
     return (
         <table className="cost-breakdown" aria-label="原価の内訳（税込）">
             <thead>
                 <tr>
                     <th scope="col">税込</th>
-                    {perUnit && <th scope="col">1個あたり</th>}
-                    {perUsage && <th scope="col">{usageGrams}g使用時</th>}
+                    <th scope="col">1個あたり{byWeight && `（${usageGrams}g）`}</th>
+                    {showTotal && <th scope="col">{servings}個分</th>}
                 </tr>
             </thead>
             <tbody>
                 {[['materials', '材料原価'], ['extras', '追加費用'], ['total', '合計原価']].map(([field, label]) => (
                     <tr key={field}>
                         <th scope="row">{label}</th>
-                        {perUnit && <td>{yen(perUnit[field])}</td>}
-                        {perUsage && <td>¥{perUsage[field].toLocaleString('ja-JP', { maximumFractionDigits: 1 })}</td>}
+                        <td>{yen(perUnit[field], byWeight)}</td>
+                        {showTotal && <td>{yen(totals[field], byWeight)}</td>}
                     </tr>
                 ))}
             </tbody>
