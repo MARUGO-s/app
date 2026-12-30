@@ -4,6 +4,12 @@ import { normalizeIngredientKey } from '../utils/normalizeIngredientKey.js';
 const BUCKET_NAME = 'app-data';
 const ENCODED_PRICE_FILE_PREFIX = 'pricecsv--';
 
+// A MIME type alone is not sufficient: the browser must supply a real, non-empty File
+// and the extension must match the files that the price-list reader recognizes.
+export const isValidPriceCsvFile = (file) =>
+    typeof File !== 'undefined' && file instanceof File &&
+    /.+\.csv$/i.test(file.name) && file.size > 0;
+
 const isStorageSafeFileName = (name) => /^[A-Za-z0-9._-]+$/.test(name);
 
 const bytesToBase64Url = (bytes) => {
@@ -82,16 +88,20 @@ export const purchasePriceService = {
         }
     },
 
-    async _downloadAllCsvTexts(effectiveUserId) {
+    async _downloadAllCsvTexts(effectiveUserId, { strict = false, requiredStorageName = null } = {}) {
         const { data: files, error: listError } = await supabase.storage
             .from(BUCKET_NAME)
             .list(effectiveUserId);
 
         if (listError) {
+            if (strict) throw listError;
             console.warn('Failed to list price files:', listError.message);
             return [];
         }
 
+        if (requiredStorageName && !(files || []).some(f => f.name === requiredStorageName)) {
+            throw new Error('アップロードしたCSVを価格データ一覧から確認できません。');
+        }
         if (!files || files.length === 0) {
             return [];
         }
@@ -106,6 +116,7 @@ export const purchasePriceService = {
                     .download(path);
 
                 if (error) {
+                    if (strict) throw error;
                     console.error(`Failed to download ${file.name}:`, error);
                     return null;
                 }
@@ -114,6 +125,7 @@ export const purchasePriceService = {
                 try {
                     return { fileName: file.name, text: decodeCsvBuffer(buffer) };
                 } catch (e) {
+                    if (strict) throw e;
                     console.warn('TextDecoder failed (utf-8/shift-jis). Skipping file:', file.name, e);
                     return null;
                 }
@@ -127,18 +139,21 @@ export const purchasePriceService = {
      * Fetches the material price list from Supabase Storage.
      * Returns a Map where keys are material names and values are prices.
      */
-    async fetchPriceList(userId = null) {
+    async fetchPriceList(userId = null, options = {}) {
         const effectiveUserId = userId || await this._getCurrentUserId();
-        if (!effectiveUserId) return new Map();
+        if (!effectiveUserId) {
+            if (options.strict || options.requiredStorageName) throw new Error('ログインが必要です');
+            return new Map();
+        }
 
         const cached = this._cacheByUserId.get(effectiveUserId);
-        if (cached) return cached;
+        if (cached && !options.strict && !options.requiredStorageName) return cached;
 
         try {
             // 1. Download and Parse all CSVs
             const masterMap = new Map(); // Key: normalizedNameKey, Value: { price, vendor, unit, dateStr, displayName }
 
-            const csvFiles = await this._downloadAllCsvTexts(effectiveUserId);
+            const csvFiles = await this._downloadAllCsvTexts(effectiveUserId, options);
             if (!csvFiles || csvFiles.length === 0) return new Map();
 
             // 2. Merge Data (by normalized key)
@@ -162,6 +177,7 @@ export const purchasePriceService = {
             this._cacheByUserId.set(effectiveUserId, masterMap);
             return masterMap;
         } catch (err) {
+            if (options.strict || options.requiredStorageName) throw err;
             console.error('Error in fetchPriceList:', err);
             return new Map();
         }
@@ -193,26 +209,45 @@ export const purchasePriceService = {
      * @param {File} file 
      */
     async uploadPriceList(file, userId = null) {
+        let uploadAttempted = false;
         try {
+            if (!isValidPriceCsvFile(file)) {
+                throw new Error('空でないCSVファイル（.csv）を選択してください。');
+            }
             const effectiveUserId = userId || await this._getCurrentUserId();
             if (!effectiveUserId) throw new Error('ログインが必要です');
             const fileName = toStorageFileName(file.name);
+            const path = this._getUserScopedPath(effectiveUserId, fileName);
+            const originalBytes = new Uint8Array(await file.arrayBuffer());
+            const bucket = supabase.storage.from(BUCKET_NAME);
 
             this.clearCache(effectiveUserId);
-            const path = this._getUserScopedPath(effectiveUserId, fileName);
-
-            const { data, error } = await supabase.storage
-                .from(BUCKET_NAME)
-                .upload(path, file, {
-                    upsert: true,
-                    contentType: 'text/csv'
-                });
-
+            uploadAttempted = true;
+            const { data, error } = await bucket.upload(path, file, {
+                upsert: true,
+                contentType: 'text/csv'
+            });
             if (error) throw error;
-            return { success: true, data };
+            if (data?.path !== path) {
+                throw new Error('保存先のファイル名が一致しません。');
+            }
+
+            // Verify that the intended file was actually stored, not merely HTTP success.
+            const { data: savedFile, error: readError } = await bucket.download(path);
+            if (readError) throw readError;
+            if (!savedFile || savedFile.size !== file.size) {
+                throw new Error('保存したCSVのサイズが元ファイルと一致しません。');
+            }
+            const savedBytes = new Uint8Array(await savedFile.arrayBuffer());
+            if (savedBytes.length !== originalBytes.length ||
+                !originalBytes.every((byte, index) => byte === savedBytes[index])) {
+                throw new Error('保存したCSVの内容が元ファイルと一致しません。');
+            }
+            return { success: true, data, storageName: fileName };
         } catch (err) {
             console.error('Error uploading price list:', err);
-            return { success: false, error: err };
+            // An attempted write may have succeeded despite a later transport/readback error.
+            return { success: false, error: err, storageUnverified: uploadAttempted };
         }
     },
 

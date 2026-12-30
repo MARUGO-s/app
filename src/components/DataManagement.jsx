@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { purchasePriceService } from '../services/purchasePriceService';
+import { purchasePriceService, isValidPriceCsvFile } from '../services/purchasePriceService';
 import { userService } from '../services/userService';
 import { featureFlagService } from '../services/featureFlagService';
 import { unitConversionService } from '../services/unitConversionService'; // Added import
@@ -350,13 +350,7 @@ export const DataManagement = ({ onBack }) => {
         }
     };
 
-    const isCsvFile = (targetFile) => {
-        if (!targetFile) return false;
-        const type = String(targetFile.type || '').toLowerCase();
-        const name = String(targetFile.name || '').toLowerCase();
-        if (name.endsWith('.csv')) return true;
-        return type === 'text/csv' || type === 'application/csv' || type === 'application/vnd.ms-excel';
-    };
+    const isCsvFile = isValidPriceCsvFile;
 
     const handleFileChange = (e) => {
         const selectedFile = e.target.files?.[0];
@@ -439,25 +433,38 @@ export const DataManagement = ({ onBack }) => {
 
     const handleUpload = async (fileArg = null) => {
         const targetFile = fileArg || file;
-        if (!targetFile || isUploading) return;
+        if (isUploading) return;
+        if (!isCsvFile(targetFile)) {
+            setStatus({ type: 'error', message: '空でないCSVファイル（.csv）を選択してください。' });
+            return;
+        }
 
         setIsUploading(true);
         setStatus({ type: 'info', message: 'アップロード中...' });
 
-        const result = await purchasePriceService.uploadPriceList(targetFile);
+        const uploadResult = await purchasePriceService.uploadPriceList(targetFile);
 
-        if (result.success) {
+        if (uploadResult.success) {
             setStatus({ type: 'success', message: 'アップロード完了。レシピ原価を再計算しています...' });
 
             // Trigger automatic cost update
             try {
                 // Dynamic import to avoid circular dependency if any (safety)
                 const { recipeService } = await import('../services/recipeService');
-                const priceMap = await purchasePriceService.fetchPriceList(); // Fetch latest merged data
+                const priceMap = await purchasePriceService.fetchPriceList(null, {
+                    strict: true,
+                    requiredStorageName: uploadResult.storageName
+                }); // Verify the merged data before cost updates
 
                 const result = await recipeService.updateRecipeCosts(priceMap);
 
-                setStatus({ type: 'success', message: `アップロード完了。${result.updatedCount || 0} 件のレシピ原価を更新しました。` });
+                const failedCount = result.failedCount || 0;
+                setStatus({
+                    type: failedCount ? 'warning' : 'success',
+                    message: failedCount
+                        ? `CSV保存確認済み。レシピ原価更新：成功 ${result.updatedCount || 0} 件、失敗・未確認 ${failedCount} 件。`
+                        : `アップロード完了。${result.updatedCount || 0} 件のレシピ原価を更新しました。`
+                });
                 setCostUpdateResult(result);
                 if ((result.updatedCount || 0) > 0 || (result.changedIngredients?.length || 0) > 0) {
                     setSummaryModalOpen(true);
@@ -474,7 +481,18 @@ export const DataManagement = ({ onBack }) => {
             if (fileInput) fileInput.value = '';
             loadData(); // Reload table and file list
         } else {
-            setStatus({ type: 'error', message: `エラー: ${result.error.message} ` });
+            setStatus({
+                type: uploadResult.storageUnverified ? 'warning' : 'error',
+                message: uploadResult.storageUnverified
+                    ? `CSVの保存を確認できませんでした。原価更新は実行していません。再実行前に保存済みファイルをご確認ください。 (${uploadResult.error?.message || '保存確認に失敗'})`
+                    : `エラー: ${uploadResult.error?.message || 'アップロードに失敗しました'}`
+            });
+            if (uploadResult.storageUnverified) {
+                setFile(null);
+                const fileInput = document.getElementById('csv-upload-input');
+                if (fileInput) fileInput.value = '';
+                loadData();
+            }
         }
         setIsUploading(false);
     };
@@ -1340,7 +1358,7 @@ export const DataManagement = ({ onBack }) => {
                                 )}
                                 <Button
                                     variant="primary"
-                                    onClick={handleUpload}
+                                    onClick={() => handleUpload()}
                                     disabled={!file || isUploading}
                                     className="upload-btn"
                                     size="sm"
