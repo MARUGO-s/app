@@ -1420,6 +1420,7 @@ export const recipeService = {
         if (error) throw error;
 
         let updatedCount = 0;
+        let failedCount = 0;
         const updates = [];
         const changedIngredientsMap = new Map(); // name -> { old, new }
         const updatedRecipes = []; // Array of { id, title, oldCost, newCost, changedIngs: [] }
@@ -1428,6 +1429,7 @@ export const recipeService = {
             const recipe = fromDbFormat(rawRecipe);
             let hasChanges = false;
             const affectedIngredients = [];
+            const recipeChanges = new Map();
 
             // Helper to calc total cost of a list
             const calcListCost = (list) => list.reduce((sum, ing) => sum + (parseFloat(ing.cost) || 0), 0);
@@ -1448,10 +1450,10 @@ export const recipeService = {
                             const oldPrice = parseFloat(ing.purchaseCost) || 0;
                             const newPrice = parseFloat(priceData.price) || 0;
                             
-                            // Track in global changed map
+                            // Track per recipe; publish only after its write is confirmed.
                             const normName = normalizeIngredientKey(ing.name);
-                            if (!changedIngredientsMap.has(normName)) {
-                                changedIngredientsMap.set(normName, { 
+                            if (!recipeChanges.has(normName)) {
+                                recipeChanges.set(normName, {
                                     name: ing.name, 
                                     oldPrice, 
                                     newPrice,
@@ -1499,29 +1501,57 @@ export const recipeService = {
                     ? calcListCost(recipe.flours || []) + calcListCost(recipe.breadIngredients || [])
                     : calcListCost(recipe.ingredients || []);
 
-                updatedRecipes.push({
+                const summary = {
                     id: rawRecipe.id,
                     title: rawRecipe.title,
                     oldCost: oldTotalCost,
                     newCost: newTotalCost,
                     costDiff: newTotalCost - oldTotalCost,
                     changedIngs: Array.from(new Set(affectedIngredients))
-                });
-
+                };
                 const payload = toDbFormat(recipe);
-                updates.push(
-                    supabase.from('recipes').update(payload).eq('id', recipe.id)
-                );
-                updatedCount++;
+                updates.push({
+                    summary,
+                    recipeChanges,
+                    promise: (async () => {
+                        const { data, error: updateError } = await supabase.from('recipes')
+                            .update(payload).eq('id', recipe.id).select('id,ingredients');
+                        if (updateError) throw updateError;
+                        const saved = data?.length === 1 ? data[0] : null;
+                        const expected = payload.ingredients;
+                        const confirmed = saved?.id === rawRecipe.id &&
+                            Array.isArray(saved.ingredients) && saved.ingredients.length === expected.length &&
+                            expected.every((ingredient, index) => {
+                                const actual = saved.ingredients[index];
+                                return actual && actual.name === ingredient.name &&
+                                    actual._group === ingredient._group &&
+                                    actual.purchaseCost === ingredient.purchaseCost &&
+                                    actual.cost === ingredient.cost;
+                            });
+                        if (!confirmed) throw new Error('レシピ原価の保存結果を確認できません。');
+                    })()
+                });
             }
         }
 
-        if (updates.length > 0) {
-            await Promise.all(updates);
-        }
+        const settled = await Promise.allSettled(updates.map(update => update.promise));
+        settled.forEach((result, index) => {
+            const { summary, recipeChanges } = updates[index];
+            if (result.status === 'rejected') {
+                failedCount++;
+                console.error('Recipe cost update not confirmed:', summary.id, result.reason);
+                return;
+            }
+            updatedCount++;
+            updatedRecipes.push(summary);
+            for (const [name, change] of recipeChanges) {
+                if (!changedIngredientsMap.has(name)) changedIngredientsMap.set(name, change);
+            }
+        });
 
         return {
             updatedCount,
+            failedCount,
             changedIngredients: Array.from(changedIngredientsMap.values()),
             updatedRecipes: updatedRecipes.sort((a, b) => Math.abs(b.costDiff) - Math.abs(a.costDiff)) // Sort by impact
         };
